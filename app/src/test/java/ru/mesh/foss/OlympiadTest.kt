@@ -359,7 +359,7 @@ class OlympiadTest {
               "taskId": 11806,
               "order": 3,
               "name": "Мобильный интернет",
-              "description": "<p>$$$A$$$ мегабайт</p>",
+              "description": "<p>Условие задачи</p>",
               "type": "B",
               "maxPoint": 100,
               "descriptionFormat": "HTML",
@@ -408,7 +408,7 @@ class OlympiadTest {
         assertEquals("Мобильный интернет", uiTask.name)
         assertEquals("PART_CORRECT", uiTask.checkResult)
         assertEquals("10\n20", uiTask.answer)
-        assertEquals("<p>$$$A$$$ мегабайт</p>", uiTask.description)
+        assertEquals("<p>Условие задачи</p>", uiTask.description)
     }
 
     @Test
