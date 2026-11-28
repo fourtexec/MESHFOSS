@@ -1376,6 +1376,13 @@ internal enum class Words(
         "Copiar",
         "Copier"
     ),
+    Copied(
+        "Скопировано",
+        "Copied",
+        "Másolva",
+        "Copiado",
+        "Copié"
+    ),
     AssignedLabel(
         "Задано: %s",
         "Assigned: %s",

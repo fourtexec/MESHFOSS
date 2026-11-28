@@ -92,6 +92,15 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // На CI дебажный keystore эфемерный: каждый прогон генерирует новый
+            // ключ, и пре-релиз не ставился поверх предыдущего (ошибка подписи,
+            // приходилось переустанавливать начисто). В CI подписываем debug тем
+            // же стабильным ключом, что и release; локально остаётся обычный
+            // debug-keystore. applicationId отличается (`.debug`), поэтому
+            // пре-релиз по-прежнему ставится рядом со стабильной версией.
+            if (hasEnvironmentSigning) {
+                signingConfigs.findByName("release")?.let { signingConfig = it }
+            }
         }
     }
 

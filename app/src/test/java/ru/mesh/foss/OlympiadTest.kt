@@ -349,6 +349,69 @@ class OlympiadTest {
     }
 
     @Test
+    fun `programming task with uuid attachment is not dropped`() {
+        val gson = GsonBuilder().setLenient().create()
+        // Реальный ответ сервера иногда содержит UUID-строку в `attachments[].id`.
+        // Раньше Long-поле валило разбор всей задачи, и карточка пропадала.
+        val task = gson.fromJson(
+            """
+            {
+              "taskId": 11806,
+              "order": 3,
+              "name": "Мобильный интернет",
+              "description": "<p>$$$A$$$ мегабайт</p>",
+              "type": "B",
+              "maxPoint": 100,
+              "descriptionFormat": "HTML",
+              "attachments": [
+                {"id": "00000000-0000-0000-0000-000000000001", "name": "file.png", "url": null}
+              ],
+              "taskAssignment": {
+                "answersB": [{"answer": "10\n20", "order": 1}],
+                "checkResult": "PART_CORRECT",
+                "pointCount": 20,
+                "content": null
+              }
+            }
+            """.trimIndent(),
+            ProgrammingTask::class.java,
+        )
+
+        assertEquals("00000000-0000-0000-0000-000000000001", task.attachments?.single()?.id)
+
+        val payload = ProgrammingAttemptPayload(
+            resultPage = null,
+            state = ProgrammingState(
+                assignmentStatus = "ACCEPTED",
+                tasks = listOf(
+                    ProgrammingStateTask(
+                        assignmentTaskId = 6277710L,
+                        checkResult = "PART_CORRECT",
+                        collectedPoint = 20.0,
+                        task = ProgrammingStateTaskInfo(
+                            id = 11806L,
+                            name = "Мобильный интернет",
+                            type = "B",
+                            order = 3,
+                            maxPoint = 100.0,
+                        ),
+                    ),
+                ),
+            ),
+            tasks = listOf(task),
+        )
+
+        val data = payload.toResultData()
+
+        assertEquals(1, data.tasks.size)
+        val uiTask = data.tasks.single()
+        assertEquals("Мобильный интернет", uiTask.name)
+        assertEquals("PART_CORRECT", uiTask.checkResult)
+        assertEquals("10\n20", uiTask.answer)
+        assertEquals("<p>$$$A$$$ мегабайт</p>", uiTask.description)
+    }
+
+    @Test
     fun `contest attempt response is parsed by gson`() {
         val gson = GsonBuilder().setLenient().create()
         val parsed = gson.fromJson(

@@ -105,7 +105,9 @@ data class ProgrammingAnswerB(
 )
 
 data class ProgrammingAttachment(
-    @SerializedName("id") val id: Long? = null,
+    // Сервер отдаёт вложения с UUID-строкой, а не числовым id: Long здесь
+    // ломает Gson, и весь ответ задачи тихо отбрасывается.
+    @SerializedName("id") val id: String? = null,
     @SerializedName("name") val name: String? = null,
     @SerializedName("url") val url: String? = null,
     @SerializedName("relative_url") val relativeUrl: String? = null,

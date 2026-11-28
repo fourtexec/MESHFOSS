@@ -93,7 +93,10 @@ class VrlabsResultClient(
                 .mapNotNull { stateTask ->
                     val taskId = stateTask.task?.id ?: return@mapNotNull null
                     async {
+                        // Одна задача не должна тихо исчезать из результата: короткий
+                        // повтор переживает разовый сетевой/разборочный сбой.
                         runCatching { api.task(assignmentId, taskId, headers) }.getOrNull()
+                            ?: runCatching { api.task(assignmentId, taskId, headers) }.getOrNull()
                     }
                 }
                 .awaitAll()
