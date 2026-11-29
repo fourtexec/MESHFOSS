@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,10 +84,13 @@ fun ShapedIcon(
     size: Dp = 48.dp,
     polygon: RoundedPolygon = MaterialShapes.Cookie7Sided,
 ) {
+    // `toShape()` is @Composable in material3, so it must be called in the
+    // composable body, not inside a `remember` calculation lambda.
+    val shape = polygon.toShape()
     Box(
         modifier = modifier
             .size(size)
-            .clip(remember(polygon) { polygon.toShape() })
+            .clip(shape)
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
@@ -112,10 +114,11 @@ fun ShapedPainterIcon(
     size: Dp = 44.dp,
     polygon: RoundedPolygon = MaterialShapes.Cookie7Sided,
 ) {
+    val shape = polygon.toShape()
     Box(
         modifier = modifier
             .size(size)
-            .clip(remember(polygon) { polygon.toShape() })
+            .clip(shape)
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
@@ -141,7 +144,7 @@ fun ExpressiveAvatar(
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
-    val shape = remember(seed) { shapeForSeed(seed).toShape() }
+    val shape = shapeForSeed(seed).toShape()
     Box(
         modifier = modifier
             .size(size)
@@ -170,9 +173,7 @@ fun ExpressiveRankBadge(
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
 ) {
-    val shape: Shape = remember(place) {
-        if (place in 1..3) MaterialShapes.Gem.toShape() else CircleShape
-    }
+    val shape: Shape = if (place in 1..3) MaterialShapes.Gem.toShape() else CircleShape
     val container = when (place) {
         1 -> Color(0xFFFFD54F)
         2 -> Color(0xFFCFD8DC)
