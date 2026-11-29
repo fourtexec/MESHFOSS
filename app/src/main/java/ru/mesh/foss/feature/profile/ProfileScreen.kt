@@ -165,19 +165,15 @@ fun ProfileBody(
 
 @Composable
 private fun ProfileHero(name: String, meta: String) {
-    val initials = name.split(' ', '.', '-')
-        .filter { it.isNotBlank() }
-        .take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        .joinToString("")
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveAvatar(
-                text = initials.ifBlank { "—" },
-                seed = name.ifBlank { "mesh" },
+            ShapedPainterIcon(
+                iconRes = R.drawable.ic_person,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 size = 64.dp
             )
             Spacer(Modifier.width(14.dp))

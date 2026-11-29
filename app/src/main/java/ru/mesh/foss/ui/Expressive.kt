@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +31,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
@@ -84,6 +84,16 @@ fun ShapedIcon(
     size: Dp = 48.dp,
     polygon: RoundedPolygon = MaterialShapes.Cookie7Sided,
 ) {
+    if (LocalDesign.current == Design.LIQUID) {
+        // Liquid glass must stay free of M3E shape decoration.
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = modifier.size(size * 0.6f),
+        )
+        return
+    }
     // `toShape()` is @Composable in material3, so it must be called in the
     // composable body, not inside a `remember` calculation lambda.
     val shape = polygon.toShape()
@@ -114,6 +124,15 @@ fun ShapedPainterIcon(
     size: Dp = 44.dp,
     polygon: RoundedPolygon = MaterialShapes.Cookie7Sided,
 ) {
+    if (LocalDesign.current == Design.LIQUID) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = contentColor,
+            modifier = modifier.size(size * 0.6f),
+        )
+        return
+    }
     val shape = polygon.toShape()
     Box(
         modifier = modifier
@@ -132,38 +151,6 @@ fun ShapedPainterIcon(
 }
 
 /**
- * M3E avatar: initials inside a stable `MaterialShapes` polygon. Replaces plain
- * circles so profile/portfolio headers feel unmistakably expressive.
- */
-@Composable
-fun ExpressiveAvatar(
-    text: String,
-    seed: String,
-    modifier: Modifier = Modifier,
-    size: Dp = 52.dp,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-) {
-    val shape = shapeForSeed(seed).toShape()
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(shape)
-            .background(containerColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text.take(2),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-        )
-    }
-}
-
-/**
  * Rank medal for leaderboards: gold / silver / bronze `MaterialShapes.Gem`
  * for the podium, neutral pill for everyone else. No icon scaling on press.
  */
@@ -173,6 +160,17 @@ fun ExpressiveRankBadge(
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
 ) {
+    if (LocalDesign.current == Design.LIQUID) {
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            Text(
+                text = if (place > 0) place.toString() else "—",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
     val shape: Shape = if (place in 1..3) MaterialShapes.Gem.toShape() else CircleShape
     val container = when (place) {
         1 -> Color(0xFFFFD54F)
@@ -207,6 +205,18 @@ fun ExpressiveSectionHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
+    if (LocalDesign.current == Design.LIQUID) {
+        Text(
+            text = title,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, top = 10.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -240,6 +250,10 @@ fun ExpressiveSectionHeader(
 /** Full-screen M3E loader with shape-morphing contained indicator. */
 @Composable
 fun ExpressiveLoading(modifier: Modifier = Modifier) {
+    if (LocalDesign.current == Design.LIQUID) {
+        LoadingIndicator(modifier = modifier)
+        return
+    }
     ContainedLoadingIndicator(modifier = modifier)
 }
 

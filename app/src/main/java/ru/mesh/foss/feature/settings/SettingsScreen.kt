@@ -463,6 +463,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
 
     updateInfo?.let { info ->
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = Color.Transparent,
             onDismissRequest = { updateInfo = null },
@@ -492,6 +493,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
 
     if (showLiquidLagWarning) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = Color.Transparent,
             onDismissRequest = { showLiquidLagWarning = false },
@@ -509,6 +511,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
         val logText = remember { MeshLogStore.read(context) }
         val clipboard = LocalClipboardManager.current
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = Color.Transparent,
             onDismissRequest = { showMoskvenokLog = false },

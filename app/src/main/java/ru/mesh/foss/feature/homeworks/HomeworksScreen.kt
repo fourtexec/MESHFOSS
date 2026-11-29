@@ -268,6 +268,7 @@ fun HomeworksScreen(
 
     confirmLaunch?.let { (entryId, material, browser) ->
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             onDismissRequest = { confirmLaunch = null },
@@ -506,12 +507,6 @@ private fun HomeworkCard(
                 )
                 Spacer(Modifier.width(4.dp))
                 val subjectName = h.optString("subjectName").ifBlank { Words.Assignment.text }
-                ExpressiveAvatar(
-                    text = subjectName.trim().take(1).uppercase(),
-                    seed = h.optString("subjectId").ifBlank { subjectName },
-                    size = 34.dp
-                )
-                Spacer(Modifier.width(8.dp))
                 Text(
                     subjectName,
                     fontWeight = FontWeight.Bold,

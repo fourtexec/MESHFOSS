@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -106,17 +107,37 @@ fun CdzVideoScreen(
             }
         },
     ) { padding ->
+        val plain = LocalDesign.current == Design.PLAIN
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            CdzRemoteVideo(
-                block = block,
-                modifier = Modifier.fillMaxWidth(),
-                showTitle = false,
-            )
+            if (plain) {
+                // M3E: плеер живёт в мягкой выпуклой карточке, а не в голом прямоугольнике.
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 8.dp
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        CdzRemoteVideo(
+                            block = block,
+                            modifier = Modifier.fillMaxWidth(),
+                            showTitle = false,
+                        )
+                    }
+                }
+            } else {
+                CdzRemoteVideo(
+                    block = block,
+                    modifier = Modifier.fillMaxWidth(),
+                    showTitle = false,
+                )
+            }
         }
     }
 }

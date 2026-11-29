@@ -415,6 +415,7 @@ fun AppRoot(
 
     updateInfo?.let { info ->
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = Color.Transparent,
             onDismissRequest = { updateInfo = null },
@@ -521,7 +522,7 @@ fun BootScreen() {
             size = 76.dp,
         )
         Spacer(Modifier.height(20.dp))
-        ContainedLoadingIndicator()
+        ExpressiveLoading()
         Spacer(Modifier.height(16.dp))
         Text(Words.LoadingMeshProfile.text)
     }
@@ -782,23 +783,34 @@ fun MainScaffold(
                         onSelect = ::onBottomSelect
                     )
                 } else {
-                    // M3E — обычная нижняя панель Material 3 без размытия и стекла.
-                    ShortNavigationBar(
-                        windowInsets = ShortNavigationBarDefaults.windowInsets,
-                        containerColor = ShortNavigationBarDefaults.containerColor
+                    // Owenclave-style floating dock: отрыв от краёв, большая
+                    // скруглённая капсула, мягкая тень. Только M3E (PLAIN).
+                    Surface(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .navigationBarsPadding(),
+                        shape = RoundedCornerShape(32.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 10.dp
                     ) {
-                        navItems.forEach { (key, label, iconRes) ->
-                            ShortNavigationBarItem(
-                                selected = bottomSelected == key,
-                                onClick = { onBottomSelect(key) },
-                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(iconRes),
-                                        contentDescription = label
-                                    )
-                                }
-                            )
+                        ShortNavigationBar(
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            containerColor = Color.Transparent
+                        ) {
+                            navItems.forEach { (key, label, iconRes) ->
+                                ShortNavigationBarItem(
+                                    selected = bottomSelected == key,
+                                    onClick = { onBottomSelect(key) },
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = label
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -950,25 +962,37 @@ fun MainScaffold(
                 editNav = false
             },
             sheetState = moreSheetState,
-            shape = if (liquid) sheetShape else BottomSheetDefaults.ExpandedShape,
-            // Стекло рисуем внутри шторки, а не на её корне: корень ещё до анимации
-            // стоит в TopCenter, поэтому фон/клип на нём оставался сверху пустой
-            // пластиной, пока содержимое уезжало вниз.
+            shape = sheetShape,
             modifier = Modifier,
-            containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.surface,
+            containerColor = if (liquid) {
+                Color.Transparent
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
             contentWindowInsets = if (liquid) {
                 { WindowInsets(0, 0, 0, 0) }
             } else {
                 { BottomSheetDefaults.modalWindowInsets }
             },
-            dragHandle = if (liquid) null else { { BottomSheetDefaults.DragHandle() } },
+            dragHandle = if (liquid) null else {
+                {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 5.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.34f))
+                        )
+                    }
+                }
+            },
         ) {
             LiquidModalScope {
-                val sheetItemColors = if (liquid) {
-                    ListItemDefaults.colors(containerColor = Color.Transparent)
-                } else {
-                    ListItemDefaults.colors()
-                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -979,9 +1003,10 @@ fun MainScaffold(
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .dialogGlass(sheetShape)
                             } else {
-                                Modifier
+                                Modifier.padding(horizontal = 14.dp)
                             }
-                        ),
+                        )
+                        .animateContentSize(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (liquid) {
@@ -999,49 +1024,37 @@ fun MainScaffold(
                             )
                         }
                     }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (liquid) Modifier.padding(bottom = 4.dp) else Modifier)
-                    ) {
-                        if (editNav) {
+                    val motion = MaterialTheme.motionScheme
+                    AnimatedContent(
+                        targetState = editNav,
+                        transitionSpec = {
+                            (
+                                slideInHorizontally(animationSpec = motion.defaultSpatialSpec<IntOffset>()) { it / 6 } +
+                                    fadeIn(animationSpec = motion.defaultEffectsSpec<Float>())
+                            ) togetherWith (
+                                slideOutHorizontally(animationSpec = motion.defaultSpatialSpec<IntOffset>()) { -it / 6 } +
+                                    fadeOut(animationSpec = motion.defaultEffectsSpec<Float>())
+                            )
+                        },
+                        label = "moreSheetMode"
+                    ) { editing ->
+                        if (editing) {
                             NavEditor(
                                 layout = navLayout,
                                 onChange = { applyNav(it) },
                                 onDone = { editNav = false },
                             )
                         } else {
-                            ListItem(
-                                modifier = Modifier.fillMaxWidth().clickable { showAccounts = true },
-                                colors = sheetItemColors,
-                                headlineContent = { Text(Words.Accounts.text) },
-                                leadingContent = { Text("◉") },
-                            )
-                            ListItem(
-                                modifier = Modifier.fillMaxWidth().clickable { editNav = true },
-                                colors = sheetItemColors,
-                                headlineContent = { Text(Words.EditTabs.text) },
-                                leadingContent = { Text("✎") },
-                            )
-                            HorizontalDivider(
-                                color = if (liquid) {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                } else {
-                                    DividerDefaults.color
-                                }
-                            )
-                            navLayout.more.forEach { key ->
-                                MoreSheetItem(
-                                    label = NavTabs.label(key),
-                                    iconRes = NavTabs.icon(key),
-                                    transparent = liquid
-                                ) {
+                            MoreSheetContent(
+                                keys = navLayout.more,
+                                onAccounts = { showAccounts = true },
+                                onEditTabs = { editNav = true },
+                                onOpen = { key ->
                                     showMore = false
                                     editNav = false
                                     navigateTo(NavState(tab = key))
                                 }
-                            }
-                            Spacer(Modifier.height(16.dp))
+                            )
                         }
                     }
                 }
@@ -1053,6 +1066,7 @@ fun MainScaffold(
         val list = remember(accountsVersion) { registry.accounts() }
         val active = registry.activeId()
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = Color.Transparent,
             onDismissRequest = { showAccounts = false },
@@ -1158,18 +1172,119 @@ private fun AppSideNavigation(
 }
 
 @Composable
-private fun MoreSheetItem(label: String, iconRes: Int, transparent: Boolean = false, onClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = if (transparent) ListItemDefaults.colors(containerColor = Color.Transparent) else ListItemDefaults.colors(),
-        headlineContent = { Text(label) },
-        leadingContent = {
+private fun MoreSheetContent(
+    keys: List<String>,
+    onAccounts: () -> Unit,
+    onEditTabs: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    val liquid = LocalDesign.current == Design.LIQUID
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = Words.More.text,
+            modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GlassTonalButton(
+                onClick = onAccounts,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("◉")
+                Spacer(Modifier.width(6.dp))
+                Text(Words.Accounts.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            GlassTonalButton(
+                onClick = onEditTabs,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("✎")
+                Spacer(Modifier.width(6.dp))
+                Text(Words.EditTabs.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        keys.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                row.forEach { key ->
+                    MoreTabTile(
+                        label = NavTabs.label(key),
+                        iconRes = NavTabs.icon(key),
+                        modifier = Modifier.weight(1f)
+                    ) { onOpen(key) }
+                }
+                if (row.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun MoreTabTile(
+    label: String,
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val liquid = LocalDesign.current == Design.LIQUID
+    if (liquid) {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(22.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        },
-    )
+            Spacer(Modifier.height(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp, horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ShapedPainterIcon(
+                    iconRes = iconRes,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    size = 44.dp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -1273,6 +1388,7 @@ fun LoginScreen(
 
     if (experimental) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = Color.Transparent,
             onDismissRequest = { experimental = false },

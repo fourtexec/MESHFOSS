@@ -17,6 +17,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -140,10 +141,21 @@ fun ScheduleScreen(
                             verticalAlignment = Alignment.Top
                         ) {
                             // M3E: время урока — выразительная тональная пилюля.
+                            // В Liquid остаётся прозрачная колонка: M3E-пилюля на стекле не нужна.
+                            val liquid = LocalDesign.current == Design.LIQUID
+                            val timeColor = if (liquid) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            }
                             Surface(
                                 modifier = Modifier.width(74.dp),
                                 shape = MaterialTheme.shapes.large,
-                                color = MaterialTheme.colorScheme.secondaryContainer
+                                color = if (liquid) {
+                                    Color.Transparent
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
                             ) {
                                 Column(
                                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
@@ -152,20 +164,20 @@ fun ScheduleScreen(
                                     Text(
                                         begin ?: "—",
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        color = timeColor
                                     )
                                     if (end != null) {
                                         Text(
                                             end,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
+                                            color = timeColor.copy(alpha = 0.75f)
                                         )
                                     }
                                     if (number != null) {
                                         Text(
                                             Words.Lesson(number),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
+                                            color = timeColor.copy(alpha = 0.75f)
                                         )
                                     }
                                 }

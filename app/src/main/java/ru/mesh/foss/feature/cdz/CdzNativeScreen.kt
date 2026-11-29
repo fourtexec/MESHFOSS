@@ -173,6 +173,7 @@ fun CdzNativeScreen(
 
     if (confirmStart) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             onDismissRequest = { confirmStart = false },
@@ -213,6 +214,7 @@ fun CdzNativeScreen(
             }
         }
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             onDismissRequest = { confirmFinish = false },
@@ -232,6 +234,7 @@ fun CdzNativeScreen(
 
     if (confirmLeave) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             onDismissRequest = { confirmLeave = false },
@@ -251,6 +254,7 @@ fun CdzNativeScreen(
 
     viewModel.result?.let { result ->
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             onDismissRequest = {
@@ -288,6 +292,7 @@ fun CdzNativeScreen(
 
     if (viewModel.historyVisible) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.dialogGlass(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             onDismissRequest = viewModel::dismissHistory,

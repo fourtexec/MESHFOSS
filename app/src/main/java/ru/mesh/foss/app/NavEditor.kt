@@ -1,7 +1,11 @@
 package ru.mesh.foss.app
 
 import ru.mesh.foss.core.Words
+import ru.mesh.foss.ui.Design
+import ru.mesh.foss.ui.ExpressiveSectionHeader
+import ru.mesh.foss.ui.LocalDesign
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -130,7 +135,7 @@ internal fun NavEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        Text(Words.OnBar.text, style = MaterialTheme.typography.labelLarge)
+        ExpressiveSectionHeader(title = Words.OnBar.text)
         current.bottom.forEachIndexed { index, key ->
             val h = handlers("bottom", index)
             // key() сохраняет composition (и жест) за разделом при перестановке.
@@ -149,7 +154,7 @@ internal fun NavEditor(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(Words.InMore.text, style = MaterialTheme.typography.labelLarge)
+        ExpressiveSectionHeader(title = Words.InMore.text)
         current.more.forEachIndexed { index, key ->
             val h = handlers("more", index)
             // key() сохраняет composition (и жест) за разделом при перестановке.
@@ -183,10 +188,21 @@ private fun NavEditRow(
     onDragEnd: () -> Unit,
     onAction: () -> Unit,
 ) {
+    val plain = LocalDesign.current == Design.PLAIN
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
+            .then(
+                if (plain) {
+                    Modifier
+                        .padding(vertical = 2.dp)
+                        .clip(MaterialTheme.shapes.extraLarge)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                } else {
+                    Modifier
+                }
+            )
             .graphicsLayer { translationY = offset },
         verticalAlignment = Alignment.CenterVertically,
     ) {

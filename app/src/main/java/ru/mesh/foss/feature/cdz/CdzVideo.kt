@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -310,13 +311,15 @@ private fun CdzVideoPlayer(
         return
     }
 
+    val plain = LocalDesign.current == Design.PLAIN
+    val playerShape = if (plain) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium
     val playerModifier = if (fullscreen) {
         modifier.fillMaxSize()
     } else {
         modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(playerShape)
     }
     Box(
         modifier = playerModifier.background(
@@ -329,6 +332,12 @@ private fun CdzVideoPlayer(
                     PlayerView(viewContext).apply {
                         setUseController(true)
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        setControllerShowTimeoutMs(4_000)
+                        setShowFastForwardButton(true)
+                        setShowRewindButton(true)
+                        setShowNextButton(false)
+                        setShowPreviousButton(false)
+                        keepScreenOn = true
                         this.player = exoPlayer
                     }
                 },
@@ -341,9 +350,18 @@ private fun CdzVideoPlayer(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingIndicator(
-                    modifier = Modifier.size(if (fullscreen) 52.dp else 40.dp)
-                )
+                val spinnerSize = if (fullscreen) 52.dp else 40.dp
+                if (LocalDesign.current == Design.LIQUID) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(spinnerSize),
+                        color = Color.White,
+                        strokeWidth = 3.dp
+                    )
+                } else {
+                    LoadingIndicator(
+                        modifier = Modifier.size(spinnerSize)
+                    )
+                }
             }
         }
         if (onFullscreen != null) {

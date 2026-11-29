@@ -957,12 +957,6 @@ private fun SubjectMarksCard(subject: JSONObject, onClick: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveAvatar(
-                text = name.trim().take(1).uppercase(),
-                seed = subject.optString("subjectId").ifBlank { name },
-                size = 42.dp
-            )
-            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     name,
@@ -993,12 +987,6 @@ private fun SubjectSummaryCard(subject: JSONObject) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ExpressiveAvatar(
-                    text = name.trim().take(1).uppercase(),
-                    seed = subject.optString("subjectId").ifBlank { name },
-                    size = 44.dp
-                )
-                Spacer(Modifier.width(10.dp))
                 Text(
                     name,
                     style = MaterialTheme.typography.titleMedium,

@@ -26,11 +26,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SplitButtonDefaults
@@ -547,10 +549,18 @@ fun MoskvenokScreen(store: SessionStore) {
                         if (validMs > 0L) {
                             Spacer(Modifier.height(12.dp))
                             val total = validMs.toFloat()
-                            LinearWavyProgressIndicator(
-                                progress = { (remainingMs / total).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            val qrProgress = { (remainingMs / total).coerceIn(0f, 1f) }
+                            if (LocalDesign.current == Design.LIQUID) {
+                                LinearProgressIndicator(
+                                    progress = qrProgress,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearWavyProgressIndicator(
+                                    progress = qrProgress,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 if (expired) {
@@ -612,8 +622,12 @@ private fun MoskvenokLoader() {
         modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // M3E: выраженный wavy-индикатор (shape-morphing + spring), не обычный крутилка.
-        CircularWavyProgressIndicator()
+        // M3E: выраженный wavy-индикатор; в Liquid — обычная крутилка без M3E-декора.
+        if (LocalDesign.current == Design.LIQUID) {
+            CircularProgressIndicator()
+        } else {
+            CircularWavyProgressIndicator()
+        }
         Spacer(Modifier.height(16.dp))
         Text(
             Words.MoskvenokLoading.text,
@@ -640,28 +654,42 @@ private fun MoskvenokProcessingCard(onRetry: () -> Unit, retrying: Boolean) {
             // Серверная обработка может зависнуть — повторный POST settings/docs
             // перепоставляет документы в очередь (то же, что жмёт official).
             Spacer(Modifier.height(12.dp))
-            // M3E SplitButton: основное действие + выраженный trailing toggle, M3E-PLAIN без стекла.
-            var splitExpanded by remember { mutableStateOf(false) }
-            SplitButtonLayout(
-                leadingButton = {
-                    SplitButtonDefaults.OutlinedLeadingButton(onClick = onRetry, enabled = !retrying) {
-                        if (retrying) {
-                            LoadingIndicator(modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(Words.MoskvenokRetryEnable.text)
+            if (LocalDesign.current == Design.LIQUID) {
+                // Liquid: без M3E SplitButton, обычная outlined-кнопка.
+                OutlinedButton(onClick = onRetry, enabled = !retrying) {
+                    if (retrying) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
                     }
-                },
-                trailingButton = {
-                    SplitButtonDefaults.OutlinedTrailingButton(
-                        checked = splitExpanded,
-                        onCheckedChange = { splitExpanded = it; if (it) onRetry() },
-                        enabled = !retrying
-                    ) {
-                        Text("▾", style = MaterialTheme.typography.titleMedium)
-                    }
+                    Text(Words.MoskvenokRetryEnable.text)
                 }
-            )
+            } else {
+                // M3E SplitButton: основное действие + выраженный trailing toggle.
+                var splitExpanded by remember { mutableStateOf(false) }
+                SplitButtonLayout(
+                    leadingButton = {
+                        SplitButtonDefaults.OutlinedLeadingButton(onClick = onRetry, enabled = !retrying) {
+                            if (retrying) {
+                                LoadingIndicator(modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(Words.MoskvenokRetryEnable.text)
+                        }
+                    },
+                    trailingButton = {
+                        SplitButtonDefaults.OutlinedTrailingButton(
+                            checked = splitExpanded,
+                            onCheckedChange = { splitExpanded = it; if (it) onRetry() },
+                            enabled = !retrying
+                        ) {
+                            Text("▾", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                )
+            }
         }
     }
 }

@@ -53,6 +53,7 @@ fun MarkDetailDialog(
     }
 
     AlertDialog(
+        shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.dialogGlass(),
         containerColor = Color.Transparent,
         onDismissRequest = onDismiss,
@@ -176,10 +177,20 @@ private fun MarkDetailBody(detail: MarkDetail) {
                         modifier = Modifier.width(24.dp)
                     )
                     // M3E: «волосяной» индикатор — прогресс живёт волной.
-                    LinearWavyProgressIndicator(
-                        progress = { (percent / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                    )
+                    // В Liquid — обычный линейный прогресс без M3E-декора.
+                    val barProgress = { (percent / 100f).coerceIn(0f, 1f) }
+                    val barModifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    if (LocalDesign.current == Design.LIQUID) {
+                        LinearProgressIndicator(
+                            progress = barProgress,
+                            modifier = barModifier
+                        )
+                    } else {
+                        LinearWavyProgressIndicator(
+                            progress = barProgress,
+                            modifier = barModifier
+                        )
+                    }
                     Text(
                         "$percent% ($count)",
                         style = MaterialTheme.typography.bodySmall,

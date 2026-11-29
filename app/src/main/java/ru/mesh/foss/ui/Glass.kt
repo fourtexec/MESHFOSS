@@ -4,6 +4,7 @@ import ru.mesh.foss.core.*
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.isSpecified
@@ -134,7 +136,13 @@ fun Modifier.selectionPane(shape: Shape, tint: Color): Modifier = when (LocalDes
  */
 @Composable
 internal fun Modifier.dialogGlass(shape: Shape = MaterialTheme.shapes.extraLarge): Modifier {
-    val solid = background(MaterialTheme.colorScheme.surface.copy(alpha = 1f), shape)
+    val solid = shadow(12.dp, shape, clip = false)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
+        .border(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            shape
+        )
     return when (LocalDesign.current) {
         Design.LIQUID -> liquidDialogGlass(shape)
         else -> solid
@@ -369,8 +377,7 @@ fun GlassIconButton(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    // M3E: larger, softer card corners everywhere.
-    shape: Shape = MaterialTheme.shapes.extraLarge,
+    shape: Shape = MaterialTheme.shapes.large,
     tint: Color = Color.Unspecified,
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -378,10 +385,18 @@ fun GlassCard(
     val scheme = MaterialTheme.colorScheme
     val fill = if (tint.isSpecified) tint else scheme.surface
     val container = if (tint.isSpecified) tint else scheme.surfaceContainerLow
+    val liquid = LocalDesign.current == Design.LIQUID
+    // M3E card corners are softer, but ONLY in PLAIN. Liquid glass keeps its
+    // original geometry; expressive card shapes look wrong on refracted glass.
+    val cardShape = if (!liquid && shape == MaterialTheme.shapes.large) {
+        MaterialTheme.shapes.extraLarge
+    } else {
+        shape
+    }
     when (LocalDesign.current) {
         Design.LIQUID -> Card(
-            modifier = modifier.glassPane(shape, fill),
-            shape = shape,
+            modifier = modifier.glassPane(cardShape, fill),
+            shape = cardShape,
             colors = CardDefaults.cardColors(
                 containerColor = Color.Transparent,
                 contentColor = scheme.onSurface
@@ -391,7 +406,7 @@ fun GlassCard(
         )
         else -> Card(
             modifier = modifier,
-            shape = shape,
+            shape = cardShape,
             colors = CardDefaults.cardColors(
                 containerColor = container,
                 contentColor = scheme.onSurface

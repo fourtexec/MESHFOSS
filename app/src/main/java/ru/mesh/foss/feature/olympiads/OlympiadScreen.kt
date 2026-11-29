@@ -83,7 +83,6 @@ import ru.mesh.foss.feature.cdz.CdzAttemptResultScreen
 import ru.mesh.foss.ui.Design
 import ru.mesh.foss.ui.GlassButton
 import ru.mesh.foss.ui.GlassCard
-import ru.mesh.foss.ui.ExpressiveAvatar
 import ru.mesh.foss.ui.ExpressiveLoading
 import ru.mesh.foss.ui.GlassOutlinedButton
 import ru.mesh.foss.ui.LiquidModalScope
@@ -663,14 +662,6 @@ private fun OlympiadCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                ExpressiveAvatar(
-                    text = title.trim().take(1).uppercase(),
-                    seed = title,
-                    size = 44.dp,
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
