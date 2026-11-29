@@ -638,15 +638,28 @@ private fun MoskvenokProcessingCard(onRetry: () -> Unit, retrying: Boolean) {
             // Серверная обработка может зависнуть — повторный POST settings/docs
             // перепоставляет документы в очередь (то же, что жмёт official).
             Spacer(Modifier.height(12.dp))
-            GlassOutlinedButton(onClick = onRetry, enabled = !retrying) {
-                if (retrying) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
+            // M3E SplitButton: основное действие + выраженный trailing toggle, M3E-PLAIN без стекла.
+            var splitExpanded by remember { mutableStateOf(false) }
+            SplitButtonLayout(
+                leadingButton = {
+                    SplitButtonDefaults.OutlinedLeadingButton(onClick = onRetry, enabled = !retrying) {
+                        if (retrying) {
+                            LoadingIndicator(modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(Words.MoskvenokRetryEnable.text)
+                    }
+                },
+                trailingButton = {
+                    SplitButtonDefaults.OutlinedTrailingButton(
+                        checked = splitExpanded,
+                        onCheckedChange = { splitExpanded = it; if (it) onRetry() },
+                        enabled = !retrying
+                    ) {
+                        Text("▾", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
-                Text(Words.MoskvenokRetryEnable.text)
-            }
+            )
         }
     }
 }
