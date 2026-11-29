@@ -116,14 +116,19 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
             AppTheme.colors(themeId, themeColors)
         }
     }
-    // В «жидком стекле» — крупные концентричные скругления в духе iOS 26; в M3E — стандартные.
+    // Material 3 Expressive shapes: базовые токены + «увеличенные» выраженные скругления.
+    // В «жидком стекле» — крупные концентричные скругления в духе iOS 26; в M3E — выраженные.
     val shapes = remember(liquid) {
         Shapes(
             extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             medium = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 20.dp else 16.dp),
             large = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 26.dp else 24.dp),
-            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 34.dp else 32.dp)
+            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 34.dp else 32.dp),
+            // M3E: выраженные (увеличенные) формы для акцентных поверхностей.
+            largeIncreased = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 30.dp else 28.dp),
+            extraLargeIncreased = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 44.dp else 40.dp),
+            extraExtraLarge = androidx.compose.foundation.shape.RoundedCornerShape(if (liquid) 56.dp else 52.dp)
         )
     }
 
@@ -151,7 +156,8 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
         LocalDesign provides design,
         LocalDesignSetter provides applyDesign
     ) {
-        MaterialTheme(
+        // Material 3 Expressive: выраженная тема + expressive motion scheme + выраженные формы.
+        MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
             shapes = shapes
