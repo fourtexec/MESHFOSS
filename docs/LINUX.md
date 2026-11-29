@@ -60,8 +60,9 @@ Android-обёртки (`cdzNativeFromSession`, `SessionStore`) остаются
 Локальная сборка `:shared` и `:linux` разрешена: это JVM без Android SDK.
 Android-сборки по-прежнему только в GitHub Actions.
 
-CI: `.github/workflows/linux.yml` — тесты `:shared`, дистрибутив и deb.
-По тегу `v*` deb прикладывается к тому же релизу, что и APK.
+CI: `.github/workflows/linux.yml` — тесты `:shared`, дистрибутив, deb и AppImage.
+По тегу `v*` deb и AppImage прикладываются к тому же релизу, что и APK.
+По push в `linux` обновляется пререлиз `linux-nightly` с этими же пакетами.
 
 ## AppImage
 
@@ -144,9 +145,15 @@ AppImage монтируется read-only, поэтому `AppRun` склады�
 ## Обновления
 
 Проверка идёт через GitHub Releases (`ReleaseFeed`, Retrofit + Gson).
-Каналы: «Стабильные» и «Пререлизы» (включая скользящий `nightly`).
-Клиент не устанавливает пакеты сам — открывает страницу релиза, установку
-выполняет системный менеджер пакетов.
+Каналы:
+
+- «Стабильные» — релизы `v*`;
+- «Пререлизы» — включая скользящий `nightly`;
+- «Ветка linux» — сборки этой ветки: пререлиз `linux-nightly`
+  (`target_commitish=linux`), выбирается самый свежий по дате публикации.
+
+Клиент не устанавливает пакеты сам — открывает страницу релиза со ссылками
+на AppImage и deb.
 
 ## Ограничения
 
