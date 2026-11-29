@@ -115,7 +115,7 @@ fun CdzNativeScreen(
                     }
                 )
             } else {
-                MediumTopAppBar(
+                TopAppBar(
                     title = {},
                     navigationIcon = {
                         IconButton(onClick = ::requestClose) {

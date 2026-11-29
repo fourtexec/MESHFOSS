@@ -751,8 +751,7 @@ fun MainScaffold(
                 LiquidTopBar(screenTitle, topActions)
                 return@Scaffold
             }
-            // M3E: выраженный app bar с крупным заголовком.
-            MediumTopAppBar(
+            TopAppBar(
                 title = {
                     Text(screenTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
