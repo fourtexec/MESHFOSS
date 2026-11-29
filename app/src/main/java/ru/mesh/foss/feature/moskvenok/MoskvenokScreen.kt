@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -609,7 +610,8 @@ private fun MoskvenokLoader() {
         modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LoadingIndicator()
+        // M3E: выраженный wavy-индикатор (shape-morphing + spring), не обычный крутилка.
+        CircularWavyProgressIndicator()
         Spacer(Modifier.height(16.dp))
         Text(
             Words.MoskvenokLoading.text,
