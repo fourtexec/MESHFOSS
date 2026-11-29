@@ -379,6 +379,15 @@ fun weekdayDate(iso: String): String {
     }.getOrDefault(iso)
 }
 
+/** "2026-11-27" → "пятница, 27 ноября 2026" (заголовок дня в оценках). */
+fun fullDateRu(iso: String): String {
+    if (iso.isBlank()) return "Без даты"
+    return runCatching {
+        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso.take(10)) ?: return iso
+        SimpleDateFormat("EEEE, d MMMM yyyy", Locale("ru")).format(parsed)
+    }.getOrDefault(iso)
+}
+
 /** Оранжевая метка «не выполнено», как в дневнике. */
 val StatusPending = Color(0xFFFFB86B)
 

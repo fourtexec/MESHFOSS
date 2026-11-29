@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package ru.mesh.foss.linux
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -129,25 +132,9 @@ private fun LessonCard(lesson: JSONObject, onClick: () -> Unit) {
 
 @Composable
 fun MarksScreen(client: MeshClient, store: LinuxSessionStore) {
-    var from by remember { mutableStateOf(MeshCore.schoolYearStart(MeshCore.today())) }
-    var to by remember { mutableStateOf(MeshCore.today()) }
-    var marks by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableStateOf("date") }
     var selectedMark by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(from, to, reload) {
-        loading = true
-        error = null
-        try {
-            marks = withContext(Dispatchers.IO) { client.getMarks(store.studentId, from, to) }
-        } catch (e: Exception) {
-            error = e.message ?: "Не удалось загрузить оценки"
-        } finally {
-            loading = false
-        }
-    }
+    var selectedSubject by remember { mutableStateOf<JSONObject?>(null) }
 
     val markId = selectedMark
     if (markId != null) {
@@ -160,88 +147,294 @@ fun MarksScreen(client: MeshClient, store: LinuxSessionStore) {
         return
     }
 
-    val summary = remember(marks) {
-        runCatching { MeshCore.summarizeMarks(marks) }.getOrDefault(JSONObject())
+    val subject = selectedSubject
+    if (subject != null) {
+        SubjectMarksDetail(subject) { selectedSubject = null }
+        return
     }
-    val subjects = summary.optJSONArray("bySubject")?.objects().orEmpty()
 
     Column(Modifier.fillMaxSize()) {
-        SectionHeader(
-            "Оценки",
-            "${MeshCore.dateShort(from)} — ${MeshCore.dateShort(to)} · ${marks.size} оценок",
-        )
-        when {
-            loading -> LoadingBox("Загружаю оценки…")
-            error != null -> ErrorBox(error!!) { reload++ }
-            marks.isEmpty() -> EmptyState("Оценок за период нет")
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Panel("Сводка") {
-                        LabeledValue("Средняя", summary.numberText("average"))
-                        LabeledValue("Взвешенная", summary.numberText("weightedAverage"))
-                        LabeledValue("Медиана", summary.numberText("median"))
-                        LabeledValue("Лучшая", summary.numberText("best"))
-                        LabeledValue("Худшая", summary.numberText("worst"))
-                    }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Текущие оценки", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Chip("По дате", selected = tab == "date") { tab = "date" }
+            Chip("По предмету", selected = tab == "subject") { tab = "subject" }
+        }
+        when (tab) {
+            "date" -> MarksByDateTab(client, store) { selectedMark = it }
+            else -> MarksBySubjectTab(client, store, onSubject = { selectedSubject = it })
+        }
+    }
+}
+
+/** Вкладка «По дате»: все оценки текущей четверти, от новых к старым. */
+@Composable
+private fun MarksByDateTab(client: MeshClient, store: LinuxSessionStore, onMark: (String) -> Unit) {
+    val quarter = remember { currentQuarter(MeshCore.today()) }
+    var marks by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reload) {
+        loading = true
+        error = null
+        try {
+            marks = withContext(Dispatchers.IO) {
+                client.getMarks(store.studentId, quarter.first, quarter.second)
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Не удалось загрузить оценки"
+        } finally {
+            loading = false
+        }
+    }
+
+    val days = remember(marks) {
+        marks.groupBy { it.str("date") }.toList().sortedByDescending { it.first }
+    }
+
+    when {
+        loading -> LoadingBox("Загружаю оценки…")
+        error != null -> ErrorBox(error!!) { reload++ }
+        marks.isEmpty() -> EmptyState("За текущую четверть оценок нет")
+        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Text(
+                    "${quarter.third} · ${MeshCore.dateShort(quarter.first)} — ${MeshCore.dateShort(quarter.second)}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            days.forEach { (day, dayMarks) ->
+                item(key = "day-$day") {
+                    Text(
+                        fullDateRu(day),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
-                // Последние оценки: клик открывает детальную карточку с историей и файлами.
-                val recent = marks
-                    .filter { it.str("id").isNotBlank() }
-                    .sortedByDescending { it.str("date") }
-                    .take(30)
-                if (recent.isNotEmpty()) {
-                    item {
+                items(dayMarks.sortedByDescending { it.str("controlForm") }) { mark ->
+                    MarkRow(mark) { onMark(mark.str("id")) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkRow(mark: JSONObject, onClick: () -> Unit) {
+    Panel(onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                mark.optText("markText"),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(mark.optText("subjectName"), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    mark.str("controlForm"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Вкладка «По предмету»: итоговые карточки предметов с оценками и средним баллом. */
+@Composable
+private fun MarksBySubjectTab(
+    client: MeshClient,
+    store: LinuxSessionStore,
+    onSubject: (JSONObject) -> Unit,
+) {
+    var subjects by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reload) {
+        loading = true
+        error = null
+        try {
+            subjects = withContext(Dispatchers.IO) {
+                client.getSubjectMarks(store.studentId).objects()
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Не удалось загрузить предметы"
+        } finally {
+            loading = false
+        }
+    }
+
+    when {
+        loading -> LoadingBox("Загружаю предметы…")
+        error != null -> ErrorBox(error!!) { reload++ }
+        subjects.isEmpty() -> EmptyState("Предметов с оценками нет")
+        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(subjects) { subject ->
+                SubjectCard(subject) { onSubject(subject) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectCard(subject: JSONObject, onClick: () -> Unit) {
+    val average = subject.num("averageByAll") ?: subject.num("average")
+    val period = currentPeriod(subject)
+    Panel(onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(subject.optText("subjectName"), style = MaterialTheme.typography.titleMedium)
+                period?.let {
+                    Text(
+                        periodLabel(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    average?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = averageColor(average),
+                )
+                Text("средний балл", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        MarkValuesRow(subject.optJSONArray("marks")?.objects().orEmpty().take(14))
+    }
+}
+
+@Composable
+private fun MarkValuesRow(marks: List<JSONObject>) {
+    if (marks.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        marks.forEach { mark ->
+            Text(
+                mark.optText("markText"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (mark.num("value")?.let { it < 4 } == true) StatusPending else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** Карточка предмета: оценки за текущий период и средний балл (референс 3). */
+@Composable
+private fun SubjectMarksDetail(subject: JSONObject, onBack: () -> Unit) {
+    val period = currentPeriod(subject)
+    val marks = (period?.optJSONArray("marks") ?: subject.optJSONArray("marks"))?.objects().orEmpty()
+    val average = period?.num("value") ?: subject.num("averageByAll") ?: subject.num("average")
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = onBack) { Text("← К предметам") }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        subject.optText("subjectName"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    period?.let {
                         Text(
-                            "Последние оценки",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(top = 6.dp),
+                            periodLabel(it),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    items(recent) { mark ->
-                        Panel(onClick = { selectedMark = mark.str("id") }) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(mark.optText("subjectName"), style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        listOf(mark.str("controlForm"), MeshCore.dateShort(mark.str("date")))
-                                            .filter { it.isNotBlank() && it != "—" }
-                                            .joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    mark.optText("markText"),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
                 }
-                items(subjects) { subject ->
-                    Panel(subject.optText("subjectName")) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("Средняя: ${subject.numberText("average")}")
-                            Text("Оценок: ${subject.optInt("count")}")
-                        }
-                        val values = subject.optJSONArray("marks")?.objects().orEmpty()
+            }
+            item {
+                Panel {
+                    MarkValuesRow(marks.take(30))
+                    if (marks.isEmpty()) Text("Оценок за период нет")
+                }
+            }
+            item {
+                Panel {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Средний балл за ${period?.str("title").orEmpty().ifBlank { "период" }}")
                         Text(
-                            values.joinToString("  ") { it.optText("markText") },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            average?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = averageColor(average),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+private fun currentPeriod(subject: JSONObject): JSONObject? {
+    val periods = subject.optJSONArray("periods")?.objects().orEmpty()
+    if (periods.isEmpty()) return null
+    val today = MeshCore.today()
+    return periods.firstOrNull { period ->
+        val start = period.str("start").take(10)
+        val end = period.str("end").take(10)
+        start.isNotBlank() && end.isNotBlank() && today >= start && today <= end
+    } ?: periods.lastOrNull()
+}
+
+private fun periodLabel(period: JSONObject): String {
+    val title = period.str("title")
+    val start = period.str("start").take(10)
+    val end = period.str("end").take(10)
+    return if (start.isNotBlank() && end.isNotBlank()) {
+        "$title · ${MeshCore.dateShort(start)} — ${MeshCore.dateShort(end)}"
+    } else {
+        title
+    }
+}
+
+private fun averageColor(value: Double?): androidx.compose.ui.graphics.Color = when {
+    value == null -> androidx.compose.ui.graphics.Color(0xFF9CA3AF)
+    value < 3.5 -> androidx.compose.ui.graphics.Color(0xFFFF8A80)
+    value < 4.5 -> StatusPending
+    else -> androidx.compose.ui.graphics.Color(0xFF7EE2B8)
+}
+
+/** Учебная четверть по дате: сентябрь–октябрь, ноябрь–декабрь и т.д. */
+private fun currentQuarter(today: String): Triple<String, String, String> {
+    val calendar = MeshCore.parseIso(today)
+    val year = calendar.get(java.util.Calendar.YEAR)
+    val month = calendar.get(java.util.Calendar.MONTH) + 1
+    return when (month) {
+        9, 10 -> Triple("$year-09-01", "$year-10-31", "Первая четверть")
+        11, 12 -> Triple("$year-11-01", "$year-12-31", "Вторая четверть")
+        1, 2, 3 -> Triple("$year-01-01", "$year-03-31", "Третья четверть")
+        4, 5 -> Triple("$year-04-01", "$year-05-31", "Четвёртая четверть")
+        else -> Triple(MeshCore.schoolYearStart(today), today, "Текущий период")
     }
 }
 
