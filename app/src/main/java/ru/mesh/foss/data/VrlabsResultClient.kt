@@ -48,6 +48,29 @@ class VrlabsResultClient(
             "Mozilla/5.0 (X11; Linux x86_64; rv:160.0) Gecko/20100101 Firefox/160.0"
         private val URL_IN_TEXT = Regex("""https?://[^"'\s<>]+""", RegexOption.IGNORE_CASE)
         private val URL_TRAILING = charArrayOf(')', ']', ',', ';', '.', '"', '\'')
+        private val META_REFRESH = Regex(
+            """<meta[^>]+content\s*=\s*["'][^"']*url=([^"']+)["']""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** `Location` или meta-refresh URL из ответа authorize. */
+        internal fun callbackUrlFrom(location: String?, html: String): String? =
+            location?.trim()?.takeIf { it.isNotBlank() }
+                ?: META_REFRESH.find(html)?.groupValues?.getOrNull(1)
+
+        /**
+         * Пара `code`/`state` из callback-адреса. null означает, что сервер
+         * вернул страницу без OAuth code — обычно это истёкшая school-сессия.
+         */
+        internal fun codeStateFrom(callbackUrl: String, base: String): Pair<String, String>? {
+            val clean = callbackUrl.trim().replace("&amp;", "&")
+            val parsed = clean.toHttpUrlOrNull()
+                ?: base.toHttpUrlOrNull()?.resolve(clean)
+                ?: return null
+            val code = parsed.queryParameter("code").orEmpty()
+            val state = parsed.queryParameter("state").orEmpty()
+            return if (code.isNotBlank() && state.isNotBlank()) code to state else null
+        }
     }
 
     private val gson = GsonBuilder().setLenient().create()
@@ -76,8 +99,15 @@ class VrlabsResultClient(
         }
         val resolvedPage = resolvePageUrl(pageUrl)
         val params = queryParams(resolvedPage)
-        val token = token(resolvedPage, params)
-        val headers = apiHeaders(resolvedPage, token)
+        val bearer = try {
+            token(resolvedPage, params)
+        } catch (auth: VrlabsAuthException) {
+            // School-сессия истекла: authorize отдаёт 303 на главную без code.
+            // Обновляем aupd_token по сохранённым cookie и повторяем один раз.
+            if (!refreshSchoolSession()) throw auth
+            token(resolvedPage, params)
+        }
+        val headers = apiHeaders(resolvedPage, bearer)
         val state = api.state(assignmentId, headers)
         val resultPage = runCatching { api.resultPage(competitionId, headers) }.getOrNull()
         val expectedTaskIds = state.tasks.orEmpty()
@@ -162,23 +192,12 @@ class VrlabsResultClient(
             ?: throw IllegalStateException("vrlabs oauth unavailable")
         val callbackUrl = response.use { callbackResponse ->
             val location = callbackResponse.header("Location")
-            val html = callbackResponse.body?.string().orEmpty()
-            location
-                ?: Regex(
-                    """<meta[^>]+content\s*=\s*["'][^"']*url=([^"']+)["']""",
-                    RegexOption.IGNORE_CASE,
-                ).find(html)?.groupValues?.getOrNull(1)
-                ?: throw IllegalStateException("vrlabs oauth callback missing")
+            val html = callbackResponse.body.string()
+            callbackUrlFrom(location, html)
+                ?: throw VrlabsAuthException("vrlabs oauth callback missing")
         }
-        val callbackValue = callbackUrl.trim().replace("&amp;", "&")
-        val parsed = callbackValue.toHttpUrlOrNull()
-            ?: authorize.toHttpUrlOrNull()?.resolve(callbackValue)
-            ?: throw IllegalStateException("vrlabs oauth callback invalid")
-        val code = parsed.queryParameter("code").orEmpty()
-        val callbackState = parsed.queryParameter("state").orEmpty()
-        if (code.isBlank() || callbackState.isBlank()) {
-            throw IllegalStateException("vrlabs oauth code missing")
-        }
+        val (code, callbackState) = codeStateFrom(callbackUrl, authorize)
+            ?: throw VrlabsAuthException("vrlabs oauth code missing")
         val activityId = params["activityId"].orEmpty().ifBlank { pageUrl }
         val actor = params["actor"].orEmpty().ifBlank { "{}" }
         val endpoint = params["endpoint"].orEmpty()
@@ -240,7 +259,7 @@ class VrlabsResultClient(
     private fun getText(url: String, referer: String, auth: Boolean): String? {
         val response = execute(url, referer, auth) ?: return null
         response.use {
-            val body = it.body?.string().orEmpty()
+            val body = it.body.string()
             if (body.isNotBlank()) return body
             // Некоторые launcher-редиректы отдают только Location.
             val location = it.header("Location")?.takeIf { value -> value.isNotBlank() }
@@ -260,8 +279,21 @@ class VrlabsResultClient(
         session.persistCookiesNow()
     }
 
-    private fun cookieHeader(): String =
-        session.currentCookies().entries.joinToString("; ") { "${it.key}=${it.value}" }
+    private fun cookieHeader(): String = CookieRefresh.cookieHeader(session.currentCookies())
+
+    /**
+     * Обновляет `aupd_token` по сохранённым school-cookie. Нужен, когда
+     * vrlabs authorize возвращает страницу без OAuth code: у эфемерной
+     * school-сессии это обычное поведение истёкшего токена.
+     */
+    private fun refreshSchoolSession(): Boolean {
+        val refreshed = runCatching { CookieRefresh.refresh(session.currentCookies()) }
+            .getOrNull()
+            ?: return false
+        refreshed.jar.forEach { (name, value) -> session.updateCookie(name, value) }
+        session.persistCookiesNow()
+        return true
+    }
 
     private fun queryParams(url: String): Map<String, String> {
         val parsed = url.toHttpUrlOrNull() ?: return emptyMap()
@@ -329,4 +361,7 @@ class VrlabsResultClient(
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, "UTF-8")
+
+    /** OAuth-ответ без code: school-сессию можно обновить и повторить запрос. */
+    private class VrlabsAuthException(message: String) : IllegalStateException(message)
 }

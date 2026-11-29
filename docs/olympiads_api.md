@@ -235,8 +235,10 @@ OkHttp как протокольное исключение; это только
 
 OAuth: `GET /v1/oauth/authorize` с cookie-сессией даёт callback с `code` и
 `state`, затем `POST /vrlabs/informatics/api/authentication/token` с
-`launchContext` возвращает Bearer-токен. Токен и cookie не логируются и не
-попадают в документ/аналитику.
+`launchContext` возвращает Bearer-токен. Если school-сессия истекла, authorize
+отдаёт `303` на главную без `code`; клиент один раз обновляет `aupd_token`
+через `CookieRefresh` (школьный OAuth по сохранённым cookie) и повторяет
+authorize. Токен и cookie не логируются и не попадают в документ/аналитику.
 
 Описание задания — HTML или LaTeX (`descriptionFormat`). `CdzHtml` разбирает
 разрешённые теги (`p`, `div`, `span`, `br`, `li`, `ul`, `ol`, `img`,

@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import ru.mesh.foss.data.MeshClient
 import ru.mesh.foss.data.ProgrammingAttemptPayload
+import ru.mesh.foss.data.VrlabsResultClient
 import ru.mesh.foss.data.model.OlympiadAttemptResponse
 import ru.mesh.foss.data.model.OlympiadDetail
 import ru.mesh.foss.data.model.OlympiadDictionaries
@@ -445,5 +446,56 @@ class OlympiadTest {
                 ?.first()?.asJsonObject
                 ?.get("id")?.asLong,
         )
+    }
+
+    @Test
+    fun `vrlabs oauth meta refresh yields code and state`() {
+        val html = """
+            <html><head><meta http-equiv="refresh"
+            content="0;url=https://school.mos.ru/vrlabs/informatics/oauth/callback?code=test-code&amp;state=test-state">
+            </head><body></body></html>
+        """.trimIndent()
+        val target = VrlabsResultClient.callbackUrlFrom(null, html)
+        assertNotNull(target)
+        val pair = VrlabsResultClient.codeStateFrom(
+            target!!,
+            "https://school.mos.ru/v1/oauth/authorize",
+        )
+        assertNotNull(pair)
+        assertEquals("test-code", pair!!.first)
+        assertEquals("test-state", pair.second)
+    }
+
+    @Test
+    fun `vrlabs oauth location wins over html`() {
+        val location =
+            "https://school.mos.ru/vrlabs/informatics/oauth/callback?code=loc-code&state=loc-state"
+        val html =
+            """<meta content="0;url=https://example.org/other?code=html-code&state=html-state">"""
+        assertEquals(location, VrlabsResultClient.callbackUrlFrom(location, html))
+    }
+
+    @Test
+    fun `vrlabs oauth home redirect has no code`() {
+        val home = "https://school.mos.ru/?response_mode=query&client_id=weblab&response_type=code"
+        assertNull(
+            VrlabsResultClient.codeStateFrom(home, "https://school.mos.ru/v1/oauth/authorize"),
+        )
+    }
+
+    @Test
+    fun `vrlabs oauth relative callback resolves against authorize url`() {
+        val pair = VrlabsResultClient.codeStateFrom(
+            "/vrlabs/informatics/oauth/callback?code=rel-code&amp;state=rel-state",
+            "https://school.mos.ru/v1/oauth/authorize?client_id=weblab",
+        )
+        assertNotNull(pair)
+        assertEquals("rel-code", pair!!.first)
+        assertEquals("rel-state", pair.second)
+    }
+
+    @Test
+    fun `vrlabs oauth missing callback returns null`() {
+        assertNull(VrlabsResultClient.callbackUrlFrom(null, "<html><body>Вход</body></html>"))
     }
 }
