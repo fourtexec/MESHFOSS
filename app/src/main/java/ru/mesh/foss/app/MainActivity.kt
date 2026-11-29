@@ -512,7 +512,8 @@ fun BootScreen() {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LoadingIndicator()
+        // M3E: выраженный загрузчик в контейнере (shape-morphing) + spring-движение.
+        ContainedLoadingIndicator()
         Spacer(Modifier.height(16.dp))
         Text(Words.LoadingMeshProfile.text)
     }
