@@ -82,7 +82,7 @@ fun CdzVideoScreen(
                     }
                 )
             } else {
-                TopAppBar(
+                MediumTopAppBar(
                     title = { Text(heading) },
                     navigationIcon = {
                         IconButton(onClick = onClose) {

@@ -98,7 +98,7 @@ fun CdzAttemptResultScreen(
                     }
                 )
             } else {
-                TopAppBar(
+                MediumTopAppBar(
                     title = { Text(title) },
                     navigationIcon = {
                         IconButton(onClick = onClose) {
