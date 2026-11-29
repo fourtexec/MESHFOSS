@@ -12,6 +12,7 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 import ru.mesh.foss.data.model.AttendanceResponse
+import ru.mesh.foss.data.model.MarkDetail
 import ru.mesh.foss.data.model.VisitDurationsResponse
 
 /**
@@ -63,6 +64,27 @@ interface MeshApiService {
         @Query("markId") markIdQuery: String,
         @HeaderMap headers: Map<String, String>,
     ): Call<JsonElement>
+
+    /** Детальный ответ по оценке: история изменений и прикреплённые файлы. */
+    @GET("api/family/web/v1/marks/{markId}")
+    fun markDetail(
+        @Path("markId") markId: String,
+        @Query("person_id") personId: String?,
+        @Query("markId") markIdQuery: String,
+        @HeaderMap headers: Map<String, String>,
+    ): Call<MarkDetail>
+
+    /**
+     * Одноразовая ссылка запуска цифрового материала ДЗ.
+     * Тело читается как [ResponseBody]: МЭШ может отдать 302 с `Location`,
+     * строку-URL или JSON — разбирает [ru.mesh.foss.data.MeshClient].
+     */
+    @GET("api/ej/partners/v1/homeworks/launch")
+    fun homeworkLaunch(
+        @Query("homework_entry_id") homeworkEntryId: String,
+        @Query("material_id") materialId: String,
+        @HeaderMap headers: Map<String, String>,
+    ): Call<ResponseBody>
 
     @GET("api/family/web/v1/subject_marks")
     fun subjectMarks(

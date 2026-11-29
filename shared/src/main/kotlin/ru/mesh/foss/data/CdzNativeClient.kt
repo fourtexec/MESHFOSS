@@ -106,6 +106,14 @@ class CdzNativeClient(
         if (name.isNotBlank() && value.isNotBlank()) jar[name] = value
     }
     fun currentToken(): String? = token
+    fun currentAccessToken(): String? = accessToken.takeIf { it.isNotBlank() }
+    fun persistCookiesNow() = persistCookies()
+
+    /**
+     * Заголовки read-only `webtests`-запросов: EOM-токен, профиль, cookie.
+     * Используется Retrofit-клиентом олимпиадных попыток; сам метод сети не делает.
+     */
+    fun webtestsHeaders(): Map<String, String> = baseHeaders("application/json")
     fun currentProfileId(): String? = profileId
     fun currentUserId(): String? = userId
     fun currentPersonId(): String? = personId

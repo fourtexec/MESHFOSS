@@ -128,24 +128,36 @@ private fun LessonCard(lesson: JSONObject, onClick: () -> Unit) {
 }
 
 @Composable
-fun MarksScreen(client: MeshClient, studentId: String?) {
+fun MarksScreen(client: MeshClient, store: LinuxSessionStore) {
     var from by remember { mutableStateOf(MeshCore.schoolYearStart(MeshCore.today())) }
     var to by remember { mutableStateOf(MeshCore.today()) }
     var marks by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var selectedMark by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(from, to, reload) {
         loading = true
         error = null
         try {
-            marks = withContext(Dispatchers.IO) { client.getMarks(studentId, from, to) }
+            marks = withContext(Dispatchers.IO) { client.getMarks(store.studentId, from, to) }
         } catch (e: Exception) {
             error = e.message ?: "Не удалось загрузить оценки"
         } finally {
             loading = false
         }
+    }
+
+    val markId = selectedMark
+    if (markId != null) {
+        MarkDetailScreen(
+            client = client,
+            personId = store.personId,
+            markId = markId,
+            onBack = { selectedMark = null },
+        )
+        return
     }
 
     val summary = remember(marks) {
@@ -170,6 +182,45 @@ fun MarksScreen(client: MeshClient, studentId: String?) {
                         LabeledValue("Медиана", summary.numberText("median"))
                         LabeledValue("Лучшая", summary.numberText("best"))
                         LabeledValue("Худшая", summary.numberText("worst"))
+                    }
+                }
+                // Последние оценки: клик открывает детальную карточку с историей и файлами.
+                val recent = marks
+                    .filter { it.str("id").isNotBlank() }
+                    .sortedByDescending { it.str("date") }
+                    .take(30)
+                if (recent.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Последние оценки",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(recent) { mark ->
+                        Panel(onClick = { selectedMark = mark.str("id") }) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(mark.optText("subjectName"), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        listOf(mark.str("controlForm"), MeshCore.dateShort(mark.str("date")))
+                                            .filter { it.isNotBlank() && it != "—" }
+                                            .joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    mark.optText("markText"),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                     }
                 }
                 items(subjects) { subject ->

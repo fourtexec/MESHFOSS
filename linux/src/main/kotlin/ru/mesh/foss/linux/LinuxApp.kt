@@ -212,6 +212,7 @@ private fun buildMeshClient(store: LinuxSessionStore): MeshClient = MeshClient(
     },
     cookieToken = { store.cookieAupdToken() },
     refreshWithCookies = { store.refreshTokenWithCookies() },
+    cookieJar = { store.cookieJar() },
 )
 
 @Composable
@@ -235,6 +236,7 @@ fun MainShell(
         "marks" to Words.GradesTab.text,
         "homeworks" to "Домашние задания",
         "olympiads" to "Олимпиады",
+        "portfolio" to "Портфолио",
         "ranking" to Words.Ranking.text,
         "attendance" to Words.Attendance.text,
         "food" to "Питание",
@@ -278,9 +280,10 @@ fun MainShell(
         Box(Modifier.weight(1f).fillMaxHeight().padding(20.dp)) {
             when (tab) {
                 "schedule" -> ScheduleScreen(client, store)
-                "marks" -> MarksScreen(client, store.studentId)
+                "marks" -> MarksScreen(client, store)
                 "homeworks" -> HomeworksScreen(client, store)
-                "olympiads" -> OlympiadsScreen(client)
+                "olympiads" -> OlympiadsScreen(client, store)
+                "portfolio" -> PortfolioScreen(client, store.personId)
                 "ranking" -> RankingScreen(client, store.personId)
                 "attendance" -> AttendanceScreen(client, store.studentId, store.personId)
                 "food" -> FoodScreen(client, store.personId)

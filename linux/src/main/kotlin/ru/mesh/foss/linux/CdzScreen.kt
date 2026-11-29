@@ -84,7 +84,7 @@ internal data class CdzEntry(
     val due: String,
 )
 
-private fun cdzClient(store: LinuxSessionStore, pageUrl: String): CdzNativeClient {
+internal fun cdzClient(store: LinuxSessionStore, pageUrl: String): CdzNativeClient {
     val jar = store.cookieJar()
     return CdzNativeClient(
         pageUrl = pageUrl,
@@ -123,6 +123,7 @@ internal fun CdzRunner(
     var attemptCount by remember { mutableIntStateOf(0) }
     var lastAttemptId by remember { mutableStateOf<String?>(null) }
     var started by remember { mutableStateOf(false) }
+    var autoPrefill by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
 
     fun startAttempt(target: CdzNativeClient, challengeId: String) {
@@ -142,6 +143,9 @@ internal fun CdzRunner(
                 draftVersion++
                 loading = false
                 started = true
+                // Продолжение незавершённой попытки: подставляем ответы из прошлых,
+                // как в Android 2.6.2 (проверить и сохранить нужно вручную).
+                if (lastAttemptId != null) autoPrefill = true
             } catch (e: Exception) {
                 error = e.message ?: "Не удалось начать попытку"
             } finally {
@@ -261,6 +265,13 @@ internal fun CdzRunner(
             } finally {
                 busy = false
             }
+        }
+    }
+
+    LaunchedEffect(autoPrefill) {
+        if (autoPrefill) {
+            autoPrefill = false
+            prefill()
         }
     }
 

@@ -47,7 +47,7 @@ import ru.mesh.foss.data.model.OlympiadResult
 
 /** Раздел «Олимпиады»: список, фильтры, карточка с результатом (Retrofit + Gson). */
 @Composable
-fun OlympiadsScreen(client: MeshClient) {
+fun OlympiadsScreen(client: MeshClient, store: LinuxSessionStore) {
     var mine by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var filters by remember { mutableStateOf(OlympiadFilters()) }
@@ -60,6 +60,7 @@ fun OlympiadsScreen(client: MeshClient) {
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     var showFilters by remember { mutableStateOf(false) }
+    var resultLink by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -94,9 +95,26 @@ fun OlympiadsScreen(client: MeshClient) {
         }
     }
 
+    val attempt = resultLink
+    if (attempt != null) {
+        OlympiadResultScreen(
+            store = store,
+            title = attempt.first,
+            link = attempt.second,
+            onBack = { resultLink = null },
+        )
+        return
+    }
+
     val contest = selected
     if (contest != null) {
-        OlympiadDetailScreen(client, contest, dicts, onBack = { selected = null })
+        OlympiadDetailScreen(
+            client = client,
+            contestId = contest,
+            dicts = dicts,
+            onBack = { selected = null },
+            onOpenResult = { title, link -> resultLink = title to link },
+        )
         return
     }
 
@@ -241,6 +259,7 @@ private fun OlympiadDetailScreen(
     contestId: String,
     dicts: OlympiadDictionaries?,
     onBack: () -> Unit,
+    onOpenResult: (String, String) -> Unit,
 ) {
     var detail by remember(contestId) { mutableStateOf<OlympiadDetail?>(null) }
     var result by remember(contestId) { mutableStateOf<OlympiadResult?>(null) }
@@ -344,7 +363,9 @@ private fun OlympiadDetailScreen(
                                                     runCatching { client.getOlympiadDetailsLink(url) }.getOrNull()
                                                 }
                                                 opening = false
-                                                if (!openExternal(link ?: url)) {
+                                                if (link != null) {
+                                                    onOpenResult(data?.contestName ?: "Олимпиада", link)
+                                                } else if (!openExternal(url)) {
                                                     error = "Не удалось открыть результат"
                                                 }
                                             }

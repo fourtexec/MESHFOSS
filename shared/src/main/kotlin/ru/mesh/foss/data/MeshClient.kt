@@ -21,6 +21,16 @@ import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import ru.mesh.foss.data.api.MeshApiService
+import ru.mesh.foss.data.api.PortfolioApiService
+import ru.mesh.foss.data.model.HomeworkLaunchLink
+import ru.mesh.foss.data.model.MarkDetail
+import ru.mesh.foss.data.model.PortfolioAverageMark
+import ru.mesh.foss.data.model.PortfolioContext
+import ru.mesh.foss.data.model.PortfolioDiagnosticYear
+import ru.mesh.foss.data.model.PortfolioEvent
+import ru.mesh.foss.data.model.PortfolioFinalYear
+import ru.mesh.foss.data.model.PortfolioReward
+import ru.mesh.foss.data.model.PortfolioWidget
 import ru.mesh.foss.data.api.OlympiadApiService
 import ru.mesh.foss.data.model.OlympiadDetail
 import ru.mesh.foss.data.model.OlympiadDictionaries
@@ -60,6 +70,8 @@ class MeshClient(
     private val cookieToken: (() -> String?)? = null,
     /** Полное обновление по cookie (OAuth), возвращает новый `aupd_token` или null. */
     private val refreshWithCookies: (() -> String?)? = null,
+    /** Cookie jar аккаунта для launch-запросов ЦДЗ (ограниченный набор, §431). */
+    private val cookieJar: (() -> Map<String, String>)? = null,
     /** Автономный предпросмотр интерфейса с демо-данными без сети и токена МЭШ. */
     val previewMode: Boolean = false
 ) {
@@ -102,18 +114,38 @@ class MeshClient(
     @Volatile
     private var cachedService: MeshApiService? = null
 
+    @Volatile
+    private var cachedLaunchBase: String? = null
+
+    @Volatile
+    private var cachedLaunchService: MeshApiService? = null
+
+    private fun createService(client: OkHttpClient): MeshApiService =
+        Retrofit.Builder()
+            .baseUrl(baseUrl.trimEnd('/') + "/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+            .create(MeshApiService::class.java)
+
     @Synchronized
     private fun api(): MeshApiService {
         val normalized = baseUrl.trimEnd('/') + "/"
         cachedService?.takeIf { cachedBase == normalized }?.let { return it }
-        val built = Retrofit.Builder()
-            .baseUrl(normalized)
-            .client(http)
-            .addConverterFactory(GsonConverterFactory.create(gson))
-            .build()
-            .create(MeshApiService::class.java)
+        val built = createService(http)
         cachedBase = normalized
         cachedService = built
+        return built
+    }
+
+    /** Retrofit-клиент без автоперехода: 302/`Location` разбираем сами. */
+    @Synchronized
+    private fun launchApi(): MeshApiService {
+        val normalized = baseUrl.trimEnd('/') + "/"
+        cachedLaunchService?.takeIf { cachedLaunchBase == normalized }?.let { return it }
+        val built = createService(launchHttp)
+        cachedLaunchBase = normalized
+        cachedLaunchService = built
         return built
     }
 
@@ -410,6 +442,12 @@ class MeshClient(
         return asObject({ api().mark(markId, personId, markId, headers()) }, path) ?: JSONObject()
     }
 
+    /** Детальная оценка: история изменений, файлы учителя и работы ученика. */
+    fun getMarkDetail(markId: String, personId: String?): MarkDetail {
+        val path = "${MeshCore.Paths.MARKS}/$markId"
+        return execute({ api().markDetail(markId, personId, markId, headers()) }, path)
+    }
+
     fun getSubjectMarks(studentId: String?): JSONArray {
         val json = asObject({ api().subjectMarks(studentId, headers()) }, MeshCore.Paths.SUBJECT_MARKS)
         return MeshCore.payloadList(json)
@@ -485,9 +523,63 @@ class MeshClient(
         return json?.optBoolean("success", true) ?: true
     }
 
+    /** С запасом ниже типичного лимита заголовков 8 КБ (HTTP 431). */
+    private val maxLaunchCookieLength = 6_000
+
+    /**
+     * Cookie для `homeworks/launch` — только auth-куки, а не весь jar:
+     * полный набор легко превышает лимит заголовков, и МЭШ отвечает 431.
+     */
+    private fun launchCookieHeader(): String? {
+        val jar = runCatching { cookieJar?.invoke() }.getOrNull().orEmpty()
+        val authToken = jar["aupd_token"]?.takeIf { it.isNotBlank() }
+            ?: token?.takeIf { it.isNotBlank() }
+        val hasAuth = !authToken.isNullOrBlank() || listOf(
+            "student_person_id",
+            "Ltpatoken2",
+            "Session-Id-External",
+            "Session-Eom-Profile"
+        ).any { !jar[it].isNullOrBlank() }
+        if (!hasAuth) return null
+
+        val ordered = listOf(
+            "aupd_token" to authToken,
+            "student_person_id" to jar["student_person_id"],
+            "Ltpatoken2" to jar["Ltpatoken2"],
+            "auth_flag" to (jar["auth_flag"] ?: "main"),
+            "subsystem_id" to (jar["subsystem_id"] ?: MeshCore.SUBSYSTEM_ID),
+            "aupd_current_role" to (jar["aupd_current_role"] ?: "2:2"),
+            "user_login" to jar["user_login"],
+            "obr_id" to jar["obr_id"],
+            "Session-Id-External" to jar["Session-Id-External"],
+            "Session-Eom-Profile" to jar["Session-Eom-Profile"]
+        )
+        val header = StringBuilder()
+        ordered.forEach { (name, raw) ->
+            val value = raw?.trim().orEmpty()
+            if (value.isBlank()) return@forEach
+            if (value.any { it == '\r' || it == '\n' || it == ';' }) return@forEach
+            val pair = "$name=$value"
+            if (header.length > 0 && header.length + 2 + pair.length > maxLaunchCookieLength) {
+                return@forEach
+            }
+            if (header.length > 0) header.append("; ")
+            header.append(pair)
+        }
+        return header.toString().ifBlank { null }
+    }
+
+    private fun launchHeaders(): Map<String, String> {
+        val extra = mutableMapOf<String, String>()
+        launchCookieHeader()?.let { extra["Cookie"] = it }
+        extra["Referer"] = baseUrl.trimEnd('/') + "/diary/homeworks"
+        return headers(extra)
+    }
+
     /**
      * Ссылка запуска цифрового материала ДЗ (тест, «Облако знаний» и т.п.).
-     * МЭШ отдаёт 302 на /api/launcher/v1/launch — этот адрес и открываем в браузере.
+     * Retrofit без авторедиректа: МЭШ может отдать 302 с `Location`,
+     * строку-URL или JSON с одним из полей ссылки.
      */
     fun launchHomeworkMaterial(homeworkEntryId: String?, materialId: String?): String {
         val entry = homeworkEntryId?.trim().orEmpty()
@@ -495,58 +587,60 @@ class MeshClient(
         if (entry.isBlank() || material.isBlank()) {
             throw MeshCore.MeshError(Words.MissingHomeworkMaterial.text, "bad-material")
         }
-        val url = buildUrl(
-            MeshCore.Paths.HOMEWORK_LAUNCH,
-            mapOf("homework_entry_id" to entry, "material_id" to material)
-        )
         MeshLog.log("CDZ", "launch: entry=$entry material=$material")
         var attempt = 0
         while (attempt < 2) {
             attempt++
-            val request = Request.Builder()
-                .url(url)
-                .apply { headers().forEach { (key, value) -> header(key, value) } }
-                .build()
             requestCount++
             val response = try {
-                launchHttp.newCall(request).execute()
+                launchApi()
+                    .homeworkLaunch(entry, material, launchHeaders())
+                    .execute()
             } catch (error: Exception) {
                 throw networkError(error)
             }
-            response.use { res ->
-                val status = res.code
-                MeshLog.log("CDZ", "launch: HTTP $status attempt=$attempt")
-                if (status == 401 && attempt < 2) {
-                    if (refreshToken() != null) return@use
-                    throw MeshCore.MeshError(Words.TokenExpiredAndCouldNotBeRenewed.text, "unauthorized", 401)
-                }
-                if (status == 401) throw MeshCore.MeshError(Words.Unauthorised.text, "unauthorized", 401)
-                if (status == 403) throw MeshCore.MeshError(Words.AccessDenied.text, "forbidden", 403)
-                if (status !in 200..399) {
-                    throw MeshCore.MeshError(Words.CouldNotOpenMaterialHttp(status), "http-$status", status)
-                }
-                res.header("Location")?.takeIf { it.isNotBlank() }?.let { location ->
-                    val absolute = MeshCore.absoluteUrl(location)
-                    MeshLog.log("CDZ", "launch: Location -> $absolute")
-                    return absolute
-                }
-                val text = res.body?.string().orEmpty().trim().trim('"')
-                MeshLog.log("CDZ", "launch: body ${text.take(160)}")
-                if (text.startsWith("http://") || text.startsWith("https://")) return text
-                runCatching { JSONObject(text) }.getOrNull()?.let { json ->
-                    listOf("url", "link", "location", "redirect", "activity_url").forEach { key ->
-                        json.optString(key).takeIf { it.isNotBlank() }?.let { value ->
-                            val absolute = MeshCore.absoluteUrl(value)
-                            MeshLog.log("CDZ", "launch: $key -> $absolute")
-                            return absolute
-                        }
-                    }
-                }
-                if (status in 300..399) {
-                    throw MeshCore.MeshError(Words.NoMaterialLinkReceived.text, "invalid-json", status)
-                }
-                throw MeshCore.MeshError(Words.NoMaterialLinkReceived.text, "invalid-json", status)
+            val status = response.code()
+            MeshLog.log("CDZ", "launch: HTTP $status attempt=$attempt")
+            if (status == 401 && attempt < 2) {
+                response.errorBody()?.close()
+                if (refreshToken() != null) continue
+                throw MeshCore.MeshError(Words.TokenExpiredAndCouldNotBeRenewed.text, "unauthorized", 401)
             }
+            if (status == 401) {
+                response.errorBody()?.close()
+                throw MeshCore.MeshError(Words.Unauthorised.text, "unauthorized", 401)
+            }
+            if (status == 403) {
+                response.errorBody()?.close()
+                throw MeshCore.MeshError(Words.AccessDenied.text, "forbidden", 403)
+            }
+            if (status !in 200..399) {
+                response.errorBody()?.close()
+                throw MeshCore.MeshError(Words.CouldNotOpenMaterialHttp(status), "http-$status", status)
+            }
+            response.headers().get("Location")?.takeIf { it.isNotBlank() }?.let { location ->
+                response.errorBody()?.close()
+                val absolute = MeshCore.absoluteUrl(location)
+                MeshLog.log("CDZ", "launch: Location получен")
+                return absolute
+            }
+            val raw = if (status in 200..299) {
+                response.body()?.string().orEmpty()
+            } else {
+                response.errorBody()?.string().orEmpty()
+            }
+            val text = raw.trim().removeSurrounding("\"")
+            MeshLog.log("CDZ", "launch: body получен (${text.length} симв.)")
+            if (text.startsWith("http://") || text.startsWith("https://")) return text
+            val link = runCatching {
+                gson.fromJson(text, HomeworkLaunchLink::class.java)?.firstUrl()
+            }.getOrNull()
+            if (!link.isNullOrBlank()) {
+                val absolute = MeshCore.absoluteUrl(link)
+                MeshLog.log("CDZ", "launch: ссылка получена")
+                return absolute
+            }
+            throw MeshCore.MeshError(Words.NoMaterialLinkReceived.text, "invalid-json", status)
         }
         throw MeshCore.MeshError(Words.CouldNotOpenMaterial.text, "exhausted")
     }
@@ -866,6 +960,84 @@ class MeshClient(
         if (id.isBlank()) throw MeshCore.MeshError("Олимпиада недоступна", "bad-olympiad")
         return id
     }
+
+    // ------------------------------------------------------------- ПОРТФОЛИО ----
+
+    @Volatile
+    private var cachedPortfolioBase: String? = null
+
+    @Volatile
+    private var cachedPortfolioService: PortfolioApiService? = null
+
+    /** Отдельный read-only контракт веб-портфолио (Retrofit + Gson). */
+    @Synchronized
+    private fun portfolioApi(): PortfolioApiService {
+        val normalized = baseUrl.trimEnd('/') + "/portfolio/app/"
+        cachedPortfolioService?.takeIf { cachedPortfolioBase == normalized }?.let { return it }
+        val built = Retrofit.Builder()
+            .baseUrl(normalized)
+            .client(http)
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+            .create(PortfolioApiService::class.java)
+        cachedPortfolioBase = normalized
+        cachedPortfolioService = built
+        return built
+    }
+
+    /** Bearer-токен и `x-mes-subsystem: studentportfolioweb`, без семейных заголовков. */
+    private fun portfolioHeaders(): Map<String, String> =
+        (headers(includeAuthToken = false) + mapOf(
+            "Accept" to "application/json",
+            "X-Mes-Subsystem" to "studentportfolioweb"
+        )) - "Profile-Id" - "Profile-Type" - "X-Mes-RoleId"
+
+    private fun requirePortfolioPersonId(personId: String?): String {
+        val id = personId?.trim().orEmpty()
+        if (id.isBlank()) throw MeshCore.MeshError("Портфолио недоступно", "bad-portfolio")
+        return id
+    }
+
+    fun getPortfolioContext(): PortfolioContext =
+        execute({ portfolioApi().context(portfolioHeaders()) }, "/portfolio/app/portfolio/users/context/")
+            .data
+            ?: throw MeshCore.MeshError("Портфолио недоступно", "invalid-json")
+
+    fun getPortfolioWidgets(personId: String): List<PortfolioWidget> =
+        execute(
+            { portfolioApi().widgets(requirePortfolioPersonId(personId), portfolioHeaders()) },
+            "/portfolio/app/persons/.../widgets/list"
+        ).data.orEmpty()
+
+    fun getPortfolioEvents(personId: String, size: Int = 20): List<PortfolioEvent> =
+        execute(
+            { portfolioApi().events(requirePortfolioPersonId(personId), size, portfolioHeaders()) },
+            "/portfolio/app/persons/.../events/list"
+        ).data.orEmpty()
+
+    fun getPortfolioRewards(personId: String, size: Int = 20): List<PortfolioReward> =
+        execute(
+            { portfolioApi().rewards(requirePortfolioPersonId(personId), size, portfolioHeaders()) },
+            "/portfolio/app/persons/.../rewards/list"
+        ).data.orEmpty()
+
+    fun getPortfolioFinalMarks(personId: String): List<PortfolioFinalYear> =
+        execute(
+            { portfolioApi().finalMarks(requirePortfolioPersonId(personId), portfolioHeaders()) },
+            "/portfolio/app/persons/.../academic-performance/final-mark"
+        ).data.orEmpty()
+
+    fun getPortfolioAverageMark(personId: String): PortfolioAverageMark? =
+        execute(
+            { portfolioApi().averageMark(requirePortfolioPersonId(personId), portfolioHeaders()) },
+            "/portfolio/app/persons/.../v2/academic-performance/average-mark"
+        ).data
+
+    fun getPortfolioDiagnostics(personId: String): List<PortfolioDiagnosticYear> =
+        execute(
+            { portfolioApi().diagnostics(requirePortfolioPersonId(personId), 2, portfolioHeaders()) },
+            "/portfolio/app/persons/.../independent-diagnostic-grouped"
+        ).data.orEmpty()
 
     // ------------------------------------------------------------------ ЕДА ----
 
