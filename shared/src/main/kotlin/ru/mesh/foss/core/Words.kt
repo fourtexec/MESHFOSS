@@ -1,7 +1,7 @@
 package ru.mesh.foss.core
 
 /** Application copy in Russian, English, Hungarian, Spanish and French. */
-internal enum class Words(
+enum class Words(
     private val ru: String,
     private val en: String,
     private val hu: String,
@@ -3149,7 +3149,7 @@ internal enum class Words(
     );
 
     val text: String
-        get() = when (UiLanguage.code) {
+        get() = when (Lang.code) {
             "en" -> en
             "hu" -> hu
             "es" -> es
@@ -3158,5 +3158,5 @@ internal enum class Words(
         }
 
     operator fun invoke(vararg values: Any?): String =
-        String.format(UiLanguage.locale, text, *values)
+        String.format(Lang.locale, text, *values)
 }

@@ -2,6 +2,7 @@
 
 package ru.mesh.foss.feature.cdz
 
+import ru.mesh.foss.core.cdz.*
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut

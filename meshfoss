@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Запуск Linux-клиента MESHFOSS одной командой: ./meshfoss
+#
+# Все данные (сессия, настройки, журнал) лежат в этой же папке:
+#   session.json, accounts.json, settings.json, mesh.log
+#
+# Переменные:
+#   MESHFOSS_HOME   — куда писать данные (по умолчанию папка скрипта)
+#   ANDROID_HOME    — путь к Android SDK (нужен Gradle для конфигурации :app)
+set -euo pipefail
+
+DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+
+export MESHFOSS_HOME="${MESHFOSS_HOME:-$DIR}"
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Android/Sdk" ]; then
+    export ANDROID_HOME="$HOME/Android/Sdk"
+fi
+if [ -n "${ANDROID_HOME:-}" ]; then
+    export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+fi
+
+exec "$DIR/gradlew" -p "$DIR" :linux:run --console=plain "$@"

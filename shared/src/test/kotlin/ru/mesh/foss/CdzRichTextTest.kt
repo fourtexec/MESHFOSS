@@ -1,16 +1,16 @@
 package ru.mesh.foss
 
-import ru.mesh.foss.feature.cdz.CdzInlineSelection
-import ru.mesh.foss.feature.cdz.cdzAtomicMediaType
-import ru.mesh.foss.feature.cdz.hasAnswer
-import ru.mesh.foss.feature.cdz.inlineAnswer
-import ru.mesh.foss.feature.cdz.inlineSelections
-import ru.mesh.foss.feature.cdz.isInlineChoice
-import ru.mesh.foss.feature.cdz.parseInlineChoices
-import ru.mesh.foss.feature.cdz.parseMathContent
-import ru.mesh.foss.feature.cdz.parseOptions
-import ru.mesh.foss.feature.cdz.parseTasks
-import ru.mesh.foss.feature.cdz.parseTextSpans
+import ru.mesh.foss.core.cdz.CdzInlineSelection
+import ru.mesh.foss.core.cdz.cdzAtomicMediaType
+import ru.mesh.foss.core.cdz.hasAnswer
+import ru.mesh.foss.core.cdz.inlineAnswer
+import ru.mesh.foss.core.cdz.inlineSelections
+import ru.mesh.foss.core.cdz.isInlineChoice
+import ru.mesh.foss.core.cdz.parseInlineChoices
+import ru.mesh.foss.core.cdz.parseMathContent
+import ru.mesh.foss.core.cdz.parseOptions
+import ru.mesh.foss.core.cdz.parseTasks
+import ru.mesh.foss.core.cdz.parseTextSpans
 
 import org.json.JSONArray
 import org.json.JSONObject

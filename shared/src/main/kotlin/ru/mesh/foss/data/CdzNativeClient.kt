@@ -3,8 +3,6 @@ package ru.mesh.foss.data
 import ru.mesh.foss.core.MeshLog
 import ru.mesh.foss.core.Sensitive
 
-import android.content.Context
-import android.webkit.CookieManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -64,38 +62,6 @@ class CdzNativeClient(
             }.getOrDefault(JSONObject())
         }
 
-        /**
-         * Клиент из активной сессии приложения: те же cookie, токен и профиль,
-         * что и у WebView. Нужен и для прохождения, и для нативного результата.
-         */
-        fun fromSession(context: Context, pageUrl: String): CdzNativeClient {
-            val store = SessionStore(context, AccountRegistry(context).activeScope())
-            val jar = CookieJson.parse(store.authCookies).toMutableMap()
-            CookieManager.getInstance().getCookie(BASE)
-                ?.split(';')?.forEach { pair ->
-                    val key = pair.substringBefore('=').trim()
-                    val value = pair.substringAfter('=').trim()
-                    if (key.isNotBlank() && value.isNotBlank()) jar[key] = value
-                }
-            val token = jar["aupd_token"]?.takeIf { it.isNotBlank() } ?: store.token
-            MeshLog.log(
-                "CDZ",
-                "session: cookies=${jar.size} есть токен=${!token.isNullOrBlank()}"
-            )
-            return CdzNativeClient(
-                pageUrl = pageUrl,
-                token = token,
-                profileId = store.studentId,
-                userId = jar["obr_id"],
-                personId = store.personId,
-                cookies = jar,
-                onCookiesChanged = { fresh ->
-                    store.authCookies = JSONObject(fresh as Map<*, *>).toString()
-                    // SSO uchebnik может обновить aupd_token раньше MeshClient.
-                    fresh["aupd_token"]?.takeIf { it.isNotBlank() }?.let { store.token = it }
-                },
-            )
-        }
     }
 
     private var accessToken: String = token.orEmpty()
@@ -548,16 +514,5 @@ class CdzNativeClient(
         val result = request("GET", "$SECURE/challenge/$challenge/attempt/$attemptId/result", null)
         MeshLog.log("CDZ", "result: HTTP ${result.status}")
         runCatching { JSONObject(result.body) }.getOrDefault(JSONObject())
-    }
-
-    fun cookiePairsFromWeb(): Map<String, String> {
-        val raw = runCatching { CookieManager.getInstance().getCookie(BASE) }.getOrNull().orEmpty()
-        val result = LinkedHashMap(jar)
-        raw.split(';').map { it.trim() }.filter { it.contains('=') }.forEach { pair ->
-            val key = pair.substringBefore('=').trim()
-            val value = pair.substringAfter('=').trim()
-            if (key.isNotBlank() && value.isNotBlank()) result[key] = value
-        }
-        return result
     }
 }

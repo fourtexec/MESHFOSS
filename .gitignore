@@ -6,6 +6,8 @@ desktop/release/
 .gradle/
 /build/
 /app/build/
+/shared/build/
+/linux/build/
 local.properties
 keystore.properties
 *.apk
@@ -16,3 +18,17 @@ keystore.properties
 .playwright-cli/
 .aistudio/
 bun.lock
+
+# Linux-клиент: данные лежат в папке приложения (portable)
+/session.json
+/session_*.json
+/accounts.json
+/accounts/
+/settings.json
+/mesh.log
+/analytics_id
+/analytics_state.json
+/analytics_queue.jsonl
+
+# Kotlin compiler logs
+.kotlin/

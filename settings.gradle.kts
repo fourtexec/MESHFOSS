@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MeshRanker"
-include(":app")
+include(":app", ":shared", ":linux")

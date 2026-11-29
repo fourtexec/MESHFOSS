@@ -6,6 +6,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import okio.ByteString.Companion.decodeBase64
 
 /**
  * Ядро работы с API МЭШ (school.mos.ru) для Android.
@@ -220,12 +221,10 @@ object MeshCore {
         return runCatching {
             val payload = parts[1].replace('-', '+').replace('_', '/')
             val padded = payload + "=".repeat((4 - payload.length % 4) % 4)
-            val bytes = android.util.Base64.decode(padded, android.util.Base64.DEFAULT)
-            JSONObject(String(bytes, Charsets.UTF_8))
-        }.getOrNull() ?: runCatching {
-            val payload = parts[1].replace('-', '+').replace('_', '/')
-            val padded = payload + "=".repeat((4 - payload.length % 4) % 4)
-            JSONObject(String(java.util.Base64.getDecoder().decode(padded), Charsets.UTF_8))
+            // okio приходит транзитивно с OkHttp и одинаково работает на Android 24+
+            // и на обычной JVM, в отличие от android.util.Base64 и java.util.Base64.
+            val bytes = padded.decodeBase64() ?: throw IllegalArgumentException("base64")
+            JSONObject(bytes.utf8())
         }.getOrNull()
     }
 
@@ -1088,6 +1087,12 @@ object MeshCore {
                     text(item.opt("homework")), text(item.opt("home_task")), text(item.opt("description"))
                 )
             )
+            val theme = asString(
+                firstDefined(
+                    text(lessonObj?.opt("theme")), text(lessonObj?.opt("topic")),
+                    text(item.opt("theme")), text(item.opt("topic")), text(item.opt("title"))
+                )
+            )
             val homeworkId = asString(
                 firstDefined(
                     lessonObj?.opt("homework_entry_student_id"),
@@ -1114,6 +1119,7 @@ object MeshCore {
                     .put("teacher", asString(teacher))
                     .put("room", room)
                     .put("homework", homework)
+                    .put("theme", theme)
                     .put("homeworkId", homeworkId)
                     .put("mark", asNullableDouble(mark) ?: JSONObject.NULL)
                     .put("marks", normalizedMarks)
@@ -1285,9 +1291,9 @@ object MeshCore {
 
     /** "2026-10-12" → "12 октября 2026". */
     fun dateRu(iso: String, weekday: Boolean = false): String {
-        if (UiLanguage.code != "ru") {
+        if (Lang.code != "ru") {
             val style = if (weekday) java.text.DateFormat.FULL else java.text.DateFormat.LONG
-            return java.text.DateFormat.getDateInstance(style, UiLanguage.locale).format(parseIso(iso).time)
+            return java.text.DateFormat.getDateInstance(style, Lang.locale).format(parseIso(iso).time)
         }
         val calendar = parseIso(iso)
         val text = "${calendar.get(Calendar.DAY_OF_MONTH)} ${MONTHS[calendar.get(Calendar.MONTH)]} ${calendar.get(Calendar.YEAR)}"
@@ -1299,8 +1305,8 @@ object MeshCore {
     /** "2026-10-12" → "12.10.2026". */
     fun dateShort(iso: String?): String {
         if (iso.isNullOrBlank()) return "—"
-        if (UiLanguage.code != "ru") {
-            return java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, UiLanguage.locale).format(parseIso(iso).time)
+        if (Lang.code != "ru") {
+            return java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, Lang.locale).format(parseIso(iso).time)
         }
         val normalized = toIso(iso)
         return "${normalized.substring(8, 10)}.${normalized.substring(5, 7)}.${normalized.substring(0, 4)}"
@@ -1345,8 +1351,8 @@ object MeshCore {
 
     /** Копейки → «193,58 ₽». */
     fun formatMoney(kopecks: Long): String {
-        if (UiLanguage.code != "ru") {
-            return java.text.NumberFormat.getCurrencyInstance(UiLanguage.locale).apply {
+        if (Lang.code != "ru") {
+            return java.text.NumberFormat.getCurrencyInstance(Lang.locale).apply {
                 currency = java.util.Currency.getInstance("RUB")
                 minimumFractionDigits = 2
                 maximumFractionDigits = 2

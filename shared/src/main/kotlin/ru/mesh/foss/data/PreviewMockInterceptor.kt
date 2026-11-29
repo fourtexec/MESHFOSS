@@ -13,7 +13,7 @@ import ru.mesh.foss.core.MeshCore
  * Локальный in-memory перехватчик для предпросмотра приложения без входа в МЭШ.
  * Работает внутри OkHttp-стека Retrofit + Gson без сетевых запросов и сокетов.
  */
-internal class PreviewMockInterceptor : Interceptor {
+class PreviewMockInterceptor : Interceptor {
 
     companion object {
         const val PREVIEW_TOKEN = "meshfoss-preview-session"

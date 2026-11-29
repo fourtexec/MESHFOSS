@@ -1,9 +1,11 @@
 package ru.mesh.foss.feature.cdz
 
+import ru.mesh.foss.core.cdz.*
 import ru.mesh.foss.core.MeshLog
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.data.AccountRegistry
 import ru.mesh.foss.data.CdzNativeClient
+import ru.mesh.foss.data.cdzNativeFromSession
 
 import android.app.Application
 import android.content.Context
@@ -133,7 +135,7 @@ class CdzNativeViewModel(
                 challenge = id
                 // fromSession сохраняет обновлённые SSO/Session-* cookie обратно
                 // в аккаунт, чтобы следующее открытие не повторяло bootstrap.
-                val active = CdzNativeClient.fromSession(getApplication(), derived)
+                val active = cdzNativeFromSession(getApplication(), derived)
                 client = active
                 val refreshed = withContext(Dispatchers.IO) { active.refreshSession() }
                 MeshLog.log("CDZ", "native: refresh=$refreshed")
@@ -414,7 +416,7 @@ class CdzNativeViewModel(
     }
 
     private fun createClient(): CdzNativeClient =
-        CdzNativeClient.fromSession(getApplication(), startUrl)
+        cdzNativeFromSession(getApplication(), startUrl)
 
     private fun historyKey(): String =
         "cdz_history_${AccountRegistry(getApplication()).activeScope()}_$challenge"
@@ -500,7 +502,7 @@ class CdzNativeViewModel(
                     if (task.id in localSaved) savedIds += task.id
                 }
                 task.serverAnswer != null -> {
-                    answers[task.id] = task.serverAnswer
+                    answers[task.id] = task.serverAnswer!!
                     savedIds += task.id
                 }
             }

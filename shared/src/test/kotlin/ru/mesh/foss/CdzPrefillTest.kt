@@ -1,8 +1,8 @@
 package ru.mesh.foss
 
-import ru.mesh.foss.feature.cdz.CdzResultTask
-import ru.mesh.foss.feature.cdz.CdzTask
-import ru.mesh.foss.feature.cdz.prefillAnswers
+import ru.mesh.foss.core.cdz.CdzResultTask
+import ru.mesh.foss.core.cdz.CdzTask
+import ru.mesh.foss.core.cdz.prefillAnswers
 
 import org.json.JSONArray
 import org.json.JSONObject

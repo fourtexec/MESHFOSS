@@ -293,10 +293,10 @@ object MeshCdz {
 
     private fun dayMonth(millis: Long, timeZone: TimeZone): String {
         val calendar = java.util.Calendar.getInstance(timeZone).apply { timeInMillis = millis }
-        if (UiLanguage.code == "ru") {
+        if (Lang.code == "ru") {
             return "${calendar.get(java.util.Calendar.DAY_OF_MONTH)} ${RU_MONTHS_SHORT[calendar.get(java.util.Calendar.MONTH)]}"
         }
-        return SimpleDateFormat("d MMM", UiLanguage.locale).apply { this.timeZone = timeZone }.format(millis)
+        return SimpleDateFormat("d MMM", Lang.locale).apply { this.timeZone = timeZone }.format(millis)
     }
 
     private fun clock(millis: Long, timeZone: TimeZone): String =

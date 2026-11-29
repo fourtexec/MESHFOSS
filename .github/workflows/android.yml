@@ -12,6 +12,7 @@ on:
     tags: ['v*']
     paths:
       - 'app/**'
+      - 'shared/**'
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
@@ -23,6 +24,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'shared/**'
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'

@@ -3,9 +3,11 @@
 
 package ru.mesh.foss.feature.cdz
 
+import ru.mesh.foss.core.cdz.*
 import ru.mesh.foss.R
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.data.CdzNativeClient
+import ru.mesh.foss.data.cdzNativeFromSession
 import ru.mesh.foss.ui.Design
 import ru.mesh.foss.ui.GlassTonalButton
 import ru.mesh.foss.ui.Liquid
@@ -570,7 +572,7 @@ private suspend fun resolveCdzVideo(context: Context, block: JSONObject): CdzVid
             if (ids.isEmpty()) {
                 null
             } else {
-                val client = CdzNativeClient.fromSession(context, "$CdzBaseUrl/")
+                val client = cdzNativeFromSession(context, "$CdzBaseUrl/")
                 var found: CdzVideoInfo? = null
                 for (id in ids) {
                     found = client.loadMaterial(id)?.let(::videoInfoFromMetadata)

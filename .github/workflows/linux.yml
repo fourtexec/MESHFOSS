@@ -1,0 +1,121 @@
+name: Linux
+
+# Сборка Linux-клиента (Compose Desktop): JVM-тесты :shared и дистрибутив.
+# Публикация пакетов — только по тегу v* (deb/rpm в релиз).
+# Обычные push/PR собирают артефакт без публикации.
+
+on:
+  push:
+    branches: [main, linux, 'linux/**', 'design/**']
+    tags: ['v*']
+    paths:
+      - 'linux/**'
+      - 'shared/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/linux.yml'
+      - 'appimage.sh'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'linux/**'
+      - 'shared/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/linux.yml'
+      - 'appimage.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Linux (Compose Desktop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle (кеш и wrapper)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Тесты общей логики
+        run: ./gradlew --no-daemon --warning-mode all :shared:test
+
+      - name: Дистрибутив и deb
+        # rpmbuild в ubuntu-latest отсутствует, поэтому deb — основной пакет.
+        run: ./gradlew --no-daemon :linux:createDistributable :linux:packageDeb
+
+      - name: AppImage
+        run: ./appimage.sh
+
+      - name: Артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshfoss-linux
+          path: |
+            linux/build/compose/binaries/main/deb/*.deb
+            linux/build/compose/binaries/main/app/**
+            dist/MESHFOSS-*.AppImage
+          if-no-files-found: error
+
+      - name: Приложить пакеты к релизу по тегу
+        # Релиз создаёт Android-джоба; здесь только догружаем пакеты и ждём,
+        # пока релиз появится (гонка двух workflow на одном теге).
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          DEB="$(ls linux/build/compose/binaries/main/deb/*.deb | head -n 1)"
+          IMAGE="$(ls dist/MESHFOSS-*.AppImage | head -n 1)"
+          for attempt in $(seq 1 12); do
+            if gh release upload "$GITHUB_REF_NAME" "$DEB" "$IMAGE" --clobber; then
+              echo "deb и AppImage приложены к релизу $GITHUB_REF_NAME"
+              exit 0
+            fi
+            echo "релиз ещё не создан, повтор через 15 с (попытка $attempt)"
+            sleep 15
+          done
+          echo "не удалось приложить пакеты к релизу" >&2
+          exit 1
+
+      - name: Пререлиз сборки ветки linux
+        # Скользящий пререлиз: именно его видит канал «Ветка linux» в настройках.
+        if: github.ref == 'refs/heads/linux'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          DEB="$(ls linux/build/compose/binaries/main/deb/*.deb | head -n 1)"
+          IMAGE="$(ls dist/MESHFOSS-*.AppImage | head -n 1)"
+          if ! gh release view linux-nightly >/dev/null 2>&1; then
+            gh release create linux-nightly \
+              --title "MESHFOSS · сборка ветки linux" \
+              --notes "Автоматическая сборка ветки linux." \
+              --prerelease --target linux --latest=false
+          fi
+          gh release upload linux-nightly "$DEB" "$IMAGE" --clobber
+          gh release edit linux-nightly --notes "Сборка ветки linux, коммит ${GITHUB_SHA}."

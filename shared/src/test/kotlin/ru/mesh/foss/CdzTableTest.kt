@@ -1,17 +1,17 @@
 package ru.mesh.foss
 
-import ru.mesh.foss.feature.cdz.cdzAbsoluteUrl
-import ru.mesh.foss.feature.cdz.gridAnswer
-import ru.mesh.foss.feature.cdz.hasAnswer
-import ru.mesh.foss.feature.cdz.hasVisibleAnswer
-import ru.mesh.foss.feature.cdz.isInlineChoice
-import ru.mesh.foss.feature.cdz.parseGrid
-import ru.mesh.foss.feature.cdz.parseGridValues
-import ru.mesh.foss.feature.cdz.parseInlineChoices
-import ru.mesh.foss.feature.cdz.parseOptions
-import ru.mesh.foss.feature.cdz.parseTable
-import ru.mesh.foss.feature.cdz.parseTableValues
-import ru.mesh.foss.feature.cdz.tableAnswer
+import ru.mesh.foss.core.cdz.cdzAbsoluteUrl
+import ru.mesh.foss.core.cdz.gridAnswer
+import ru.mesh.foss.core.cdz.hasAnswer
+import ru.mesh.foss.core.cdz.hasVisibleAnswer
+import ru.mesh.foss.core.cdz.isInlineChoice
+import ru.mesh.foss.core.cdz.parseGrid
+import ru.mesh.foss.core.cdz.parseGridValues
+import ru.mesh.foss.core.cdz.parseInlineChoices
+import ru.mesh.foss.core.cdz.parseOptions
+import ru.mesh.foss.core.cdz.parseTable
+import ru.mesh.foss.core.cdz.parseTableValues
+import ru.mesh.foss.core.cdz.tableAnswer
 
 import org.json.JSONArray
 import org.json.JSONObject

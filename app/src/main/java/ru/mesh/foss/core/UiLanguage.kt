@@ -15,14 +15,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Locale
 
+/**
+ * Android-обёртка над общим [Lang]: держит Compose-состояние для перерисовки
+ * при смене языка и создаёт локализованный Context. Сам язык и тексты живут в
+ * `:shared`, чтобы их мог использовать Linux-клиент.
+ */
 internal object UiLanguage {
-    val names = mapOf("ru" to "Русский", "en" to "English", "hu" to "Magyar", "es" to "Español", "fr" to "Français")
-    var code by mutableStateOf("ru")
+    val names: Map<String, String> get() = Lang.names
+
+    var code by mutableStateOf(Lang.code)
         private set
-    val locale: Locale get() = Locale.forLanguageTag(code)
+
+    val locale: Locale get() = Lang.locale
 
     fun select(value: String?) {
-        code = value?.takeIf { it in names } ?: "ru"
+        Lang.select(value)
+        code = Lang.code
     }
 
     fun context(base: Context): Context {

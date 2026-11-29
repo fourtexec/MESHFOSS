@@ -1,8 +1,10 @@
 package ru.mesh.foss.feature.cdz
 
+import ru.mesh.foss.core.cdz.*
 import ru.mesh.foss.core.MeshLog
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.data.CdzNativeClient
+import ru.mesh.foss.data.cdzNativeFromSession
 
 import android.app.Application
 import androidx.compose.runtime.getValue
@@ -55,7 +57,7 @@ class CdzResultViewModel(
                     error = Words.CdzNativeError.text
                     return@launch
                 }
-                val api = CdzNativeClient.fromSession(getApplication(), resultUrl)
+                val api = cdzNativeFromSession(getApplication(), resultUrl)
                 val refreshed = withContext(Dispatchers.IO) { api.refreshSession() }
                 MeshLog.log("CDZ", "result: refresh=$refreshed attempt=$attemptId")
                 if (!refreshed) {

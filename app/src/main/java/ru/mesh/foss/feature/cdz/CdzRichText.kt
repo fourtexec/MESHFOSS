@@ -1,5 +1,6 @@
 package ru.mesh.foss.feature.cdz
 
+import ru.mesh.foss.core.cdz.*
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme

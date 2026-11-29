@@ -1,4 +1,4 @@
-package ru.mesh.foss.feature.cdz
+package ru.mesh.foss.core.cdz
 
 import org.json.JSONArray
 import org.json.JSONObject
