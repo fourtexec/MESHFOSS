@@ -26,10 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -464,9 +464,8 @@ fun MoskvenokScreen(store: SessionStore) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (enabling) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
+                            LoadingIndicator(
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
                         }
@@ -529,9 +528,8 @@ fun MoskvenokScreen(store: SessionStore) {
                                     size = 64.dp
                                 ) {
                                     if (qrRefreshing) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(26.dp),
-                                            strokeWidth = 3.dp
+                                        LoadingIndicator(
+                                            modifier = Modifier.size(26.dp)
                                         )
                                     } else {
                                         Icon(
@@ -546,7 +544,7 @@ fun MoskvenokScreen(store: SessionStore) {
                         if (validMs > 0L) {
                             Spacer(Modifier.height(12.dp))
                             val total = validMs.toFloat()
-                            LinearProgressIndicator(
+                            LinearWavyProgressIndicator(
                                 progress = { (remainingMs / total).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -611,7 +609,7 @@ private fun MoskvenokLoader() {
         modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CircularProgressIndicator()
+        LoadingIndicator()
         Spacer(Modifier.height(16.dp))
         Text(
             Words.MoskvenokLoading.text,
@@ -628,7 +626,7 @@ private fun MoskvenokProcessingCard(onRetry: () -> Unit, retrying: Boolean) {
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            CircularProgressIndicator()
+            LoadingIndicator()
             Spacer(Modifier.height(16.dp))
             Text(
                 Words.MoskvenokProcessing.text,
@@ -640,9 +638,8 @@ private fun MoskvenokProcessingCard(onRetry: () -> Unit, retrying: Boolean) {
             Spacer(Modifier.height(12.dp))
             GlassOutlinedButton(onClick = onRetry, enabled = !retrying) {
                 if (retrying) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
+                    LoadingIndicator(
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                 }
