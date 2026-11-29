@@ -577,6 +577,34 @@ class MeshCoreTest {
     }
 
     @Test
+    fun `оценки по предмету — периоды получают ISO-даты`() {
+        val items = JSONArray(
+            """[{
+                "subject_id": 1,
+                "subject_name": "Алгебра",
+                "average": "4.00",
+                "average_by_all": "4.11",
+                "periods": [{
+                    "title": "Вторая четверть",
+                    "start": "02.11",
+                    "end": "30.12",
+                    "start_iso": "2026-11-02",
+                    "end_iso": "2026-12-30",
+                    "value": "4.11",
+                    "marks": [{"id": 10, "value": 5, "weight": 1}]
+                }]
+            }]"""
+        )
+        val subjects = MeshCore.normalizeSubjectMarks(items)
+        val subject = subjects.getJSONObject(0)
+        assertEquals("Алгебра", subject.getString("subjectName"))
+        val period = subject.getJSONArray("periods").getJSONObject(0)
+        assertEquals("2026-11-02", period.getString("startIso"))
+        assertEquals("2026-12-30", period.getString("endIso"))
+        assertEquals("5", period.getJSONArray("marks").getJSONObject(0).getString("markText"))
+    }
+
+    @Test
     fun `еда — блюда сортируются по калорийности по убыванию`() {
         val dishes = JSONArray(
             """[

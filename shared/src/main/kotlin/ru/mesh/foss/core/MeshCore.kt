@@ -687,6 +687,9 @@ object MeshCore {
                         .put("title", asString(period.opt("title")))
                         .put("start", asString(period.opt("start")))
                         .put("end", asString(period.opt("end")))
+                        // У МЭШ start/end в формате "dd.MM", полные даты — в start_iso/end_iso.
+                        .put("startIso", asString(firstDefined(period.opt("start_iso"), period.opt("start"))))
+                        .put("endIso", asString(firstDefined(period.opt("end_iso"), period.opt("end"))))
                         .put(
                             "value",
                             asNullableDouble(firstDefined(period.opt("value"), period.opt("fixed_value")))

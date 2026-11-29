@@ -268,7 +268,7 @@ private fun MarksBySubjectTab(
         error = null
         try {
             subjects = withContext(Dispatchers.IO) {
-                client.getSubjectMarks(store.studentId).objects()
+                client.getSubjectMarksDetailed(store.studentId).objects()
             }
         } catch (e: Exception) {
             error = e.message ?: "Не удалось загрузить предметы"
@@ -400,16 +400,16 @@ private fun currentPeriod(subject: JSONObject): JSONObject? {
     if (periods.isEmpty()) return null
     val today = MeshCore.today()
     return periods.firstOrNull { period ->
-        val start = period.str("start").take(10)
-        val end = period.str("end").take(10)
+        val start = period.str("startIso").ifBlank { period.str("start") }.take(10)
+        val end = period.str("endIso").ifBlank { period.str("end") }.take(10)
         start.isNotBlank() && end.isNotBlank() && today >= start && today <= end
     } ?: periods.lastOrNull()
 }
 
 private fun periodLabel(period: JSONObject): String {
     val title = period.str("title")
-    val start = period.str("start").take(10)
-    val end = period.str("end").take(10)
+    val start = period.str("startIso").ifBlank { period.str("start") }.take(10)
+    val end = period.str("endIso").ifBlank { period.str("end") }.take(10)
     return if (start.isNotBlank() && end.isNotBlank()) {
         "$title · ${MeshCore.dateShort(start)} — ${MeshCore.dateShort(end)}"
     } else {
