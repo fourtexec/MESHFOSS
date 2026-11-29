@@ -5,6 +5,7 @@ package ru.mesh.foss.linux
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,7 +151,7 @@ fun MarksScreen(client: MeshClient, store: LinuxSessionStore) {
 
     val subject = selectedSubject
     if (subject != null) {
-        SubjectMarksDetail(subject) { selectedSubject = null }
+        SubjectMarksDetail(subject, onMark = { selectedMark = it }, onBack = { selectedSubject = null })
         return
     }
 
@@ -165,7 +167,12 @@ fun MarksScreen(client: MeshClient, store: LinuxSessionStore) {
         }
         when (tab) {
             "date" -> MarksByDateTab(client, store) { selectedMark = it }
-            else -> MarksBySubjectTab(client, store, onSubject = { selectedSubject = it })
+            else -> MarksBySubjectTab(
+                client,
+                store,
+                onSubject = { selectedSubject = it },
+                onMark = { selectedMark = it },
+            )
         }
     }
 }
@@ -257,6 +264,7 @@ private fun MarksBySubjectTab(
     client: MeshClient,
     store: LinuxSessionStore,
     onSubject: (JSONObject) -> Unit,
+    onMark: (String) -> Unit,
 ) {
     var subjects by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -283,14 +291,14 @@ private fun MarksBySubjectTab(
         subjects.isEmpty() -> EmptyState("Предметов с оценками нет")
         else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(subjects) { subject ->
-                SubjectCard(subject) { onSubject(subject) }
+                SubjectCard(subject, onMark = onMark) { onSubject(subject) }
             }
         }
     }
 }
 
 @Composable
-private fun SubjectCard(subject: JSONObject, onClick: () -> Unit) {
+private fun SubjectCard(subject: JSONObject, onMark: (String) -> Unit, onClick: () -> Unit) {
     val average = subject.num("averageByAll") ?: subject.num("average")
     val period = currentPeriod(subject)
     Panel(onClick = onClick) {
@@ -318,30 +326,40 @@ private fun SubjectCard(subject: JSONObject, onClick: () -> Unit) {
                 Text("средний балл", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        MarkValuesRow(subject.optJSONArray("marks")?.objects().orEmpty().take(14))
+        MarkValuesRow(subject.optJSONArray("marks")?.objects().orEmpty().take(14), onMark)
     }
 }
 
 @Composable
-private fun MarkValuesRow(marks: List<JSONObject>) {
+private fun MarkValuesRow(marks: List<JSONObject>, onMark: (String) -> Unit) {
     if (marks.isEmpty()) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         marks.forEach { mark ->
-            Text(
-                mark.optText("markText"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (mark.num("value")?.let { it < 4 } == true) StatusPending else MaterialTheme.colorScheme.onSurface,
-            )
+            val id = mark.str("id")
+            // Как и во вкладке «По дате»: клик по оценке открывает её карточку.
+            Surface(
+                onClick = { if (id.isNotBlank()) onMark(id) },
+                enabled = id.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            ) {
+                Text(
+                    mark.optText("markText"),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (mark.num("value")?.let { it < 4 } == true) StatusPending else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }
 
 /** Карточка предмета: оценки за текущий период и средний балл (референс 3). */
 @Composable
-private fun SubjectMarksDetail(subject: JSONObject, onBack: () -> Unit) {
+private fun SubjectMarksDetail(subject: JSONObject, onMark: (String) -> Unit, onBack: () -> Unit) {
     val period = currentPeriod(subject)
     val marks = (period?.optJSONArray("marks") ?: subject.optJSONArray("marks"))?.objects().orEmpty()
     val average = period?.num("value") ?: subject.num("averageByAll") ?: subject.num("average")
@@ -371,7 +389,7 @@ private fun SubjectMarksDetail(subject: JSONObject, onBack: () -> Unit) {
             }
             item {
                 Panel {
-                    MarkValuesRow(marks.take(30))
+                    MarkValuesRow(marks.take(30), onMark)
                     if (marks.isEmpty()) Text("Оценок за период нет")
                 }
             }
