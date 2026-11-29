@@ -577,6 +577,23 @@ class MeshCoreTest {
     }
 
     @Test
+    fun `еда — блюда сортируются по калорийности по убыванию`() {
+        val dishes = JSONArray(
+            """[
+                {"name": "Компот", "calories": 90},
+                {"name": "Котлета", "calories": 340},
+                {"name": "Борщ", "calories": 180},
+                {"name": "Без калорий"}
+            ]"""
+        )
+        val sorted = MeshCore.foodDishesByCalories(dishes)
+        assertEquals("Котлета", sorted.getJSONObject(0).getString("name"))
+        assertEquals("Борщ", sorted.getJSONObject(1).getString("name"))
+        assertEquals("Компот", sorted.getJSONObject(2).getString("name"))
+        assertEquals("Без калорий", sorted.getJSONObject(3).getString("name"))
+    }
+
+    @Test
     fun `еда — пути API`() {
         assertEquals("/api/food/meals/v3/clients/allowed-food-state", MeshCore.Paths.FOOD_STATE)
         assertEquals("/api/food/meals/v3/clients/balance", MeshCore.Paths.FOOD_BALANCE)

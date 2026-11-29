@@ -21,6 +21,16 @@ import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import ru.mesh.foss.data.api.MeshApiService
+import ru.mesh.foss.data.api.OlympiadApiService
+import ru.mesh.foss.data.model.OlympiadDetail
+import ru.mesh.foss.data.model.OlympiadDictionaries
+import ru.mesh.foss.data.model.OlympiadDictionaryItem
+import ru.mesh.foss.data.model.OlympiadOverviewRequest
+import ru.mesh.foss.data.model.OlympiadOverviewResponse
+import ru.mesh.foss.data.model.OlympiadPageRequest
+import ru.mesh.foss.data.model.OlympiadParticipant
+import ru.mesh.foss.data.model.OlympiadRecommendation
+import ru.mesh.foss.data.model.OlympiadResult
 import ru.mesh.foss.data.model.AttendanceResponse
 import ru.mesh.foss.data.model.VisitDurationsResponse
 
@@ -677,6 +687,184 @@ class MeshClient(
             pool.shutdown()
         }
         return out
+    }
+
+    // ------------------------------------------------------------- ОЛИМПИАДЫ ----
+
+    private var cachedOlympiadBase: String? = null
+    private var cachedOlympiadService: OlympiadApiService? = null
+    private var olympiadDictionariesCache: OlympiadDictionaries? = null
+
+    /** Отдельный контракт публичного раздела «Олимпиады» (Retrofit + Gson). */
+    @Synchronized
+    private fun olympiadApi(): OlympiadApiService {
+        val normalized = baseUrl.trimEnd('/') + "/api/contests/exec/v1/"
+        cachedOlympiadService?.takeIf { cachedOlympiadBase == normalized }?.let { return it }
+        val built = Retrofit.Builder()
+            .baseUrl(normalized)
+            .client(http)
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+            .create(OlympiadApiService::class.java)
+        cachedOlympiadBase = normalized
+        cachedOlympiadService = built
+        return built
+    }
+
+    /**
+     * Заголовки публичного раздела олимпиад: `x-mes-subsystem: constuweb`,
+     * без Profile-Id/Profile-Type/Auth-Token семейного API.
+     */
+    private fun olympiadHeaders(): Map<String, String> =
+        (headers(includeAuthToken = false) + mapOf(
+            "Accept" to "application/json",
+            "X-Mes-Subsystem" to "constuweb"
+        )) - "Profile-Id" - "Profile-Type" - "X-Mes-RoleId"
+
+    private fun <T> optional(callFactory: () -> Call<T>, path: String): T? =
+        try {
+            execute(callFactory, path)
+        } catch (error: MeshCore.MeshError) {
+            if (error.status == 404 || error.status == 204) null else throw error
+        }
+
+    /**
+     * Список олимпиад.
+     * @param showParticipantContests true — «Мои олимпиады», false — «Все олимпиады».
+     */
+    fun getOlympiadOverview(
+        showParticipantContests: Boolean,
+        searchString: String = "",
+        page: Int = 0,
+        size: Int = 20,
+        subjectIds: List<String> = emptyList(),
+        stageCodes: List<String> = emptyList(),
+        parallelIds: List<String> = emptyList(),
+        years: List<Int>? = null,
+        includeCurrent: Boolean = true,
+        includeFuture: Boolean = true,
+        includeCompleted: Boolean = true,
+    ): OlympiadOverviewResponse {
+        val request = OlympiadOverviewRequest(
+            page = OlympiadPageRequest(number = page.coerceAtLeast(0), size = size.coerceIn(1, 50)),
+            searchString = searchString.trim(),
+            subjectIds = subjectIds.distinct(),
+            stageCodes = stageCodes.distinct(),
+            parallelIds = parallelIds.distinct(),
+            years = (years ?: listOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)))
+                .distinct(),
+            includeCurrent = includeCurrent,
+            includeFuture = includeFuture,
+            includeCompleted = includeCompleted,
+            showParticipantContests = showParticipantContests,
+        )
+        return execute(
+            { olympiadApi().overview(request, olympiadHeaders()) },
+            "/api/contests/exec/v1/contests/overview"
+        )
+    }
+
+    fun getOlympiadSubjects(): List<OlympiadDictionaryItem> =
+        execute({ olympiadApi().subjects(olympiadHeaders()) }, "/api/contests/exec/v1/subjects")
+            .orEmpty()
+
+    fun getOlympiadParallels(): List<OlympiadDictionaryItem> =
+        execute({ olympiadApi().parallels(olympiadHeaders()) }, "/api/contests/exec/v1/parallels")
+            .orEmpty()
+
+    fun getOlympiadStages(): List<OlympiadDictionaryItem> =
+        execute({ olympiadApi().stages(olympiadHeaders()) }, "/api/contests/exec/v1/contests/stages")
+            .orEmpty()
+
+    fun getOlympiadLevels(): List<OlympiadDictionaryItem> =
+        execute({ olympiadApi().levels(olympiadHeaders()) }, "/api/contests/exec/v1/contests/levels")
+            .orEmpty()
+
+    fun getOlympiadYears(): List<Int> =
+        execute({ olympiadApi().years(olympiadHeaders()) }, "/api/contests/exec/v1/years")
+
+    /** Все справочники одним вызовом; запросы идут параллельно, как в вебе. */
+    fun getOlympiadDictionaries(force: Boolean = false): OlympiadDictionaries {
+        olympiadDictionariesCache?.takeIf { !force }?.let { return it }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(5)
+        try {
+            val subjects = pool.submit<List<OlympiadDictionaryItem>> { getOlympiadSubjects() }
+            val parallels = pool.submit<List<OlympiadDictionaryItem>> { getOlympiadParallels() }
+            val stages = pool.submit<List<OlympiadDictionaryItem>> { getOlympiadStages() }
+            val levels = pool.submit<List<OlympiadDictionaryItem>> { getOlympiadLevels() }
+            val years = pool.submit<List<Int>> {
+                runCatching { getOlympiadYears() }.getOrDefault(emptyList())
+            }
+            val result = OlympiadDictionaries(
+                subjects = subjects.get().orEmpty(),
+                parallels = parallels.get().orEmpty(),
+                stages = stages.get().orEmpty(),
+                levels = levels.get().orEmpty(),
+                years = years.get().orEmpty().sortedDescending(),
+            )
+            olympiadDictionariesCache = result
+            return result
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    fun getOlympiadDetail(contestId: String): OlympiadDetail {
+        val id = requireContestId(contestId)
+        return execute(
+            { olympiadApi().detail(id, olympiadHeaders()) },
+            "/api/contests/exec/v1/contests/$id"
+        )
+    }
+
+    fun getOlympiadParticipant(contestId: String): OlympiadParticipant? {
+        val id = requireContestId(contestId)
+        return optional(
+            { olympiadApi().participant(id, olympiadHeaders()) },
+            "/api/contests/exec/v1/contests/$id/participant"
+        )
+    }
+
+    fun getOlympiadRecommendation(contestId: String): OlympiadRecommendation? {
+        val id = requireContestId(contestId)
+        return optional(
+            { olympiadApi().recommendation(id, olympiadHeaders()) },
+            "/api/contests/exec/v1/contests/$id/recommendation"
+        )
+    }
+
+    fun getOlympiadResult(contestId: String): OlympiadResult? {
+        val id = requireContestId(contestId)
+        return optional(
+            { olympiadApi().result(id, olympiadHeaders()) },
+            "/api/contests/exec/v1/contests/$id/result"
+        )
+    }
+
+    /** `detailsUrl` → `{ "link": … }`: страница результата для браузера. */
+    fun getOlympiadDetailsLink(detailsUrl: String): String? {
+        val raw = detailsUrl.trim()
+        if (raw.isBlank()) return null
+        return optional(
+            { olympiadApi().detailsLink(olympiadAbsoluteUrl(raw), olympiadHeaders()) },
+            "/api/contests/exec/v1/contests/.../result/.../url-details/link"
+        )?.link?.takeIf { it.isNotBlank() }
+    }
+
+    private fun olympiadAbsoluteUrl(raw: String): String {
+        val base = baseUrl.trimEnd('/')
+        return when {
+            raw.startsWith("http://") || raw.startsWith("https://") -> raw
+            raw.startsWith("/") -> base + raw
+            raw.startsWith("api/") -> "$base/$raw"
+            else -> "$base/api/contests/exec/v1/$raw"
+        }
+    }
+
+    private fun requireContestId(contestId: String): String {
+        val id = contestId.trim()
+        if (id.isBlank()) throw MeshCore.MeshError("Олимпиада недоступна", "bad-olympiad")
+        return id
     }
 
     // ------------------------------------------------------------------ ЕДА ----

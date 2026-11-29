@@ -28,7 +28,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "meshfoss"
-            packageVersion = "2.6.0"
+            packageVersion = "2.7.2"
             description = "MESHFOSS — свободный клиент МЭШ для Linux"
             vendor = "MESHFOSS Contributors"
 

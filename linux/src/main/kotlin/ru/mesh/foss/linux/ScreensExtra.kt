@@ -279,9 +279,11 @@ fun FoodScreen(client: MeshClient, personId: String?) {
                                 .joinToString(" · "),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        complex.optJSONArray("dishes")?.objects()?.forEach { dish ->
-                            Text("• ${dish.optText("name")} ${dish.str("weight")}".trim())
-                        }
+                        MeshCore.foodDishesByCalories(complex.optJSONArray("dishes") ?: org.json.JSONArray())
+                            .objects()
+                            .forEach { dish ->
+                                Text("• ${dish.optText("name")} ${dish.str("weight")}".trim())
+                            }
                     }
                 }
             }

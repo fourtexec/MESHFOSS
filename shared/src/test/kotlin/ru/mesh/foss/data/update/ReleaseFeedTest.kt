@@ -34,6 +34,13 @@ class ReleaseFeedTest {
     }
 
     @Test
+    fun `debug suffix and build metadata are ignored`() {
+        assertEquals(0, ReleaseFeed.compare("v2.6.0-debug", "2.6.0"))
+        assertEquals(0, ReleaseFeed.compare("v2.6.0+42", "2.6.0"))
+        assertTrue(ReleaseFeed.compare("v2.6.1", "2.6.0-debug") > 0)
+    }
+
+    @Test
     fun `branch builds are recognised by target and tag`() {
         assertTrue(ReleaseFeed.isBranchBuild(GitHubRelease(tagName = "linux-nightly", targetCommitish = "linux")))
         assertTrue(ReleaseFeed.isBranchBuild(GitHubRelease(tagName = "v9.9.9", targetCommitish = "linux")))

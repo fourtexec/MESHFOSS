@@ -51,7 +51,9 @@ object ReleaseFeed {
     /** Сравнение версий `X.Y.Z[-pre]`: >0, если [a] новее [b]. */
     fun compare(a: String, b: String): Int {
         fun parts(value: String): Pair<List<Int>, String> {
+            // Debug-сборки и build-метаданные не участвуют в semver-сравнении.
             val core = value.trim().removePrefix("v").removePrefix("V")
+                .removeSuffix("-debug").substringBefore('+')
             val dash = core.indexOf('-')
             val numbers = (if (dash >= 0) core.substring(0, dash) else core)
                 .split('.')

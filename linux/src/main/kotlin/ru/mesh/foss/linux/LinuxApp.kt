@@ -234,6 +234,7 @@ fun MainShell(
         "schedule" to Words.ScheduleTab.text,
         "marks" to Words.GradesTab.text,
         "homeworks" to "Домашние задания",
+        "olympiads" to "Олимпиады",
         "ranking" to Words.Ranking.text,
         "attendance" to Words.Attendance.text,
         "food" to "Питание",
@@ -279,6 +280,7 @@ fun MainShell(
                 "schedule" -> ScheduleScreen(client, store)
                 "marks" -> MarksScreen(client, store.studentId)
                 "homeworks" -> HomeworksScreen(client, store)
+                "olympiads" -> OlympiadsScreen(client)
                 "ranking" -> RankingScreen(client, store.personId)
                 "attendance" -> AttendanceScreen(client, store.studentId, store.personId)
                 "food" -> FoodScreen(client, store.personId)

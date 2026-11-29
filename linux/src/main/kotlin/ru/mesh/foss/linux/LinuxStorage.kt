@@ -15,7 +15,7 @@ import java.nio.file.attribute.PosixFilePermission
 import java.util.UUID
 
 /** Версия клиента. Дублируется в build.gradle.kts nativeDistributions. */
-const val MESHFOSS_VERSION = "2.6.0"
+const val MESHFOSS_VERSION = "2.7.2"
 
 /**
  * Пути Linux-клиента.
