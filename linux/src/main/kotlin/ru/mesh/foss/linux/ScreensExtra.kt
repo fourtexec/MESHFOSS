@@ -52,29 +52,22 @@ import ru.mesh.foss.data.model.VisitDurationsResponse
 fun RankingScreen(client: MeshClient, personId: String?) {
     var subjects by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var subjectId by remember { mutableStateOf<String?>(null) }
+    var monthly by remember { mutableStateOf(false) }
     var board by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reload) {
+    LaunchedEffect(reload, subjectId, monthly) {
         loading = true
         error = null
         try {
-            subjects = withContext(Dispatchers.IO) { client.getSubjects(personId).objects() }
-            board = withContext(Dispatchers.IO) { client.getRankBoard(personId, MeshCore.today(), subjectId) }
-        } catch (e: Exception) {
-            error = e.message ?: "Не удалось загрузить рейтинг"
-        } finally {
-            loading = false
-        }
-    }
-
-    LaunchedEffect(subjectId) {
-        loading = true
-        error = null
-        try {
-            board = withContext(Dispatchers.IO) { client.getRankBoard(personId, MeshCore.today(), subjectId) }
+            if (subjects.isEmpty()) {
+                subjects = withContext(Dispatchers.IO) { client.getSubjects(personId).objects() }
+            }
+            board = withContext(Dispatchers.IO) {
+                client.getRankBoard(personId, MeshCore.today(), subjectId, monthly = monthly)
+            }
         } catch (e: Exception) {
             error = e.message ?: "Не удалось загрузить рейтинг"
         } finally {
@@ -83,8 +76,10 @@ fun RankingScreen(client: MeshClient, personId: String?) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        SectionHeader("Рейтинг класса", "Год · ${MeshCore.dateShort(MeshCore.today())}")
+        SectionHeader("Рейтинг класса", if (monthly) "Месяц · ${MeshCore.dateShort(MeshCore.today())}" else "Год · ${MeshCore.dateShort(MeshCore.today())}")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("Год", selected = !monthly) { monthly = false }
+            Chip("Месяц", selected = monthly) { monthly = true }
             Chip("Все предметы", selected = subjectId == null) { subjectId = null }
             subjects.forEach { subject ->
                 Chip(subject.str("name"), selected = subjectId == subject.str("id")) {
@@ -107,11 +102,27 @@ fun RankingScreen(client: MeshClient, personId: String?) {
                             LabeledValue("Место", summary.numberText("myPlace"))
                             LabeledValue("Средняя класса", summary.numberText("classAverage"))
                             LabeledValue("Впереди", summary.numberText("aheadOfMe"))
+                            // Рост/снижение среднего балла и позиции относительно прошлого периода.
+                            summary.optJSONObject("myRow")?.let { me ->
+                                DeltaRow("Средняя за период", me.num("averageDelta"))
+                                me.intOrNull("placeDelta")?.let { delta ->
+                                    val text = when {
+                                        delta > 0 -> "↑ на $delta"
+                                        delta < 0 -> "↓ на ${-delta}"
+                                        else -> "без изменений"
+                                    }
+                                    LabeledValue("Позиция", text)
+                                }
+                            }
                         }
                     }
                     items(rows) { row ->
                         Panel {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
                                     "${row.optText("rankLabel")}  ${row.optText("name")}",
                                     color = if (row.bool("isMe")) {
@@ -119,7 +130,9 @@ fun RankingScreen(client: MeshClient, personId: String?) {
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     },
+                                    modifier = Modifier.weight(1f),
                                 )
+                                TrendArrow(row.intOrNull("trendDirection"))
                                 Text(row.numberText("average"))
                             }
                         }
@@ -131,8 +144,30 @@ fun RankingScreen(client: MeshClient, personId: String?) {
 }
 
 @Composable
+private fun DeltaRow(label: String, delta: Double?) {
+    if (delta == null) return
+    val text = when {
+        delta > 0 -> "↑ +${fmt(delta)}"
+        delta < 0 -> "↓ ${fmt(delta)}"
+        else -> "без изменений"
+    }
+    LabeledValue(label, text)
+}
+
+@Composable
+private fun TrendArrow(direction: Int?) {
+    val (symbol, color) = when (direction) {
+        1 -> "↑" to MaterialTheme.colorScheme.tertiary
+        -1 -> "↓" to MaterialTheme.colorScheme.error
+        else -> "•" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(symbol, color = color, modifier = Modifier.padding(end = 8.dp))
+}
+
+@Composable
 fun AttendanceScreen(client: MeshClient, studentId: String?, personId: String?) {
-    var from by remember { mutableStateOf(MeshCore.addDays(MeshCore.today(), -7)) }
+    // API visit_durations: период не длиннее 7 дней (иначе HTTP 400).
+    var from by remember { mutableStateOf(MeshCore.addDays(MeshCore.today(), -6)) }
     var to by remember { mutableStateOf(MeshCore.today()) }
     var attendance by remember { mutableStateOf<AttendanceResponse?>(null) }
     var visits by remember { mutableStateOf<VisitDurationsResponse?>(null) }
@@ -224,28 +259,32 @@ fun AttendanceScreen(client: MeshClient, studentId: String?, personId: String?) 
 @Composable
 fun FoodScreen(client: MeshClient, personId: String?) {
     var balance by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var menu by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var days by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var weekOffset by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reload) {
+    val from = MeshCore.addDays(MeshCore.today(), weekOffset * 7)
+    val to = MeshCore.addDays(from, 6)
+
+    LaunchedEffect(from, reload) {
         loading = true
         error = null
         try {
-            val today = MeshCore.today()
             val loaded = withContext(Dispatchers.IO) {
-                val b = runCatching {
-                    MeshCore.normalizeFoodBalance(client.getFoodBalance(personId)).objects()
-                }.getOrDefault(emptyList())
-                val m = runCatching {
-                    MeshCore.normalizeFoodMenu(client.getFoodMenu(personId, today, today)).objects()
-                }.getOrDefault(emptyList())
+                // getFoodBalance/getFoodMenu уже нормализуют ответ: второй проход
+                // normalizeFoodMenu по полю complexes давал пустые дни.
+                val b = runCatching { client.getFoodBalance(personId).objects() }
+                    .getOrDefault(emptyList())
+                val m = runCatching { client.getFoodMenu(personId, from, to).objects() }
+                    .getOrDefault(emptyList())
                 b to m
             }
             balance = loaded.first
-            menu = loaded.second
-            if (balance.isEmpty() && menu.isEmpty()) error = "Нет данных о питании"
+            days = loaded.second.filter {
+                (it.optJSONArray("complexes")?.length() ?: 0) > 0
+            }
         } catch (e: Exception) {
             error = e.message ?: "Не удалось загрузить питание"
         } finally {
@@ -254,7 +293,20 @@ fun FoodScreen(client: MeshClient, personId: String?) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        SectionHeader("Питание", humanDate(MeshCore.today()))
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(onClick = { weekOffset-- }) { Text("‹ неделя") }
+            Text(
+                "${MeshCore.dateShort(from)} — ${MeshCore.dateShort(to)}",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            OutlinedButton(onClick = { weekOffset++ }) { Text("неделя ›") }
+            OutlinedButton(onClick = { weekOffset = 0 }) { Text("Эта неделя") }
+        }
+
         when {
             loading -> LoadingBox("Загружаю меню…")
             error != null -> ErrorBox(error!!) { reload++ }
@@ -271,19 +323,33 @@ fun FoodScreen(client: MeshClient, personId: String?) {
                         }
                     }
                 }
-                items(menu) { complex ->
-                    Panel(complex.optText("name")) {
+                if (days.isEmpty()) {
+                    item { EmptyState("На этой неделе меню нет") }
+                }
+                days.forEach { day ->
+                    item {
                         Text(
-                            listOf(complex.str("kindLabel"), complex.str("priceLabel"))
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            weekdayDate(day.str("date")),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
-                        MeshCore.foodDishesByCalories(complex.optJSONArray("dishes") ?: org.json.JSONArray())
-                            .objects()
-                            .forEach { dish ->
-                                Text("• ${dish.optText("name")} ${dish.str("weight")}".trim())
-                            }
+                    }
+                    val complexes = day.optJSONArray("complexes")?.objects().orEmpty()
+                    items(complexes) { complex ->
+                        Panel(complex.optText("name")) {
+                            Text(
+                                listOf(complex.str("kindLabel"), complex.str("priceLabel"))
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            MeshCore.foodDishesByCalories(complex.optJSONArray("dishes") ?: org.json.JSONArray())
+                                .objects()
+                                .forEach { dish ->
+                                    Text("• ${dish.optText("name")} ${dish.str("weight")}".trim())
+                                }
+                        }
                     }
                 }
             }
@@ -299,7 +365,29 @@ fun MoskvenokScreen(store: LinuxSessionStore) {
     var needsEnable by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    // Срок действия QR: barcode_valid_time в миллисекундах (~5 минут).
+    var expiresAt by remember { mutableStateOf(0L) }
+    var remainingMs by remember { mutableStateOf(0L) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(expiresAt) {
+        if (expiresAt <= 0L) {
+            remainingMs = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            val left = expiresAt - System.currentTimeMillis()
+            if (left <= 0L) {
+                remainingMs = 0L
+                // QR устарел: сервер выдаёт новый, перезагружаем автоматически.
+                expiresAt = 0L
+                reload++
+                break
+            }
+            remainingMs = left
+            kotlinx.coroutines.delay(250)
+        }
+    }
 
     LaunchedEffect(reload) {
         loading = true
@@ -315,9 +403,11 @@ fun MoskvenokScreen(store: LinuxSessionStore) {
                 } else {
                     val docId = MoskvenokApi.meshDocId(objects, store.personId)
                         ?: throw IllegalStateException("В профиле нет документа Москвёнка")
-                    MoskvenokApi.barcodePayload(
-                        MoskvenokApi.document(sid, store.deviceId, docId, refresh = true)
-                    ) ?: throw IllegalStateException("Сервер ещё не отдал QR")
+                    val document = MoskvenokApi.document(sid, store.deviceId, docId, refresh = true)
+                    val valid = document.optLong("barcode_valid_time", 0L)
+                    expiresAt = if (valid > 0L) System.currentTimeMillis() + valid else 0L
+                    remainingMs = valid
+                    MoskvenokApi.barcodePayload(document) ?: throw IllegalStateException("Сервер ещё не отдал QR")
                 }
             }
             if (result == null) needsEnable = true else payload = result
@@ -368,15 +458,24 @@ fun MoskvenokScreen(store: LinuxSessionStore) {
             error != null -> ErrorBox(error!!) { reload++ }
             payload != null -> {
                 QrImage(payload!!)
+                if (remainingMs > 0L) {
+                    val seconds = remainingMs / 1000
+                    Text(
+                        "Действует: %d:%02d".format(seconds / 60, seconds % 60),
+                        color = if (seconds < 30) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text("QR устарел — обновляю…", color = MaterialTheme.colorScheme.error)
+                }
                 Text(payload!!, style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { reload++ }) { Text("Обновить QR") }
+                OutlinedButton(onClick = { reload++ }) { Text("Обновить QR") }
             }
         }
     }
 }
 
 @Composable
-private fun QrImage(payload: String) {
+internal fun QrImage(payload: String) {
     val bitmap = remember(payload) {
         runCatching {
             val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 512, 512)

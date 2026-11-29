@@ -1,5 +1,6 @@
 package ru.mesh.foss.linux
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,7 +148,14 @@ fun LoginScreen(
                     if (busy) CircularProgressIndicator(Modifier.height(20.dp))
                 }
                 if (link != null) {
-                    Text("Ссылка: $link", style = MaterialTheme.typography.bodySmall)
+                    // QR для входа с телефона + кликабельная ссылка для браузера.
+                    QrImage(link!!)
+                    Text(
+                        "Ссылка: $link",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { openExternal(link!!) },
+                    )
                     TextButton(onClick = { link?.let(::openBrowser) }) { Text("Открыть ещё раз") }
                 }
                 if (status.isNotBlank()) {

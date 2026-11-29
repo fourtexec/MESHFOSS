@@ -141,7 +141,7 @@ private fun ProgrammingTaskCard(task: ProgrammingResultTask) {
 }
 
 @Composable
-private fun AttemptSummary(info: JSONObject?) {
+internal fun AttemptSummary(info: JSONObject?) {
     Panel("Результат попытки") {
         if (info == null) {
             Text("Сводка недоступна")
@@ -162,7 +162,7 @@ private fun AttemptSummary(info: JSONObject?) {
 }
 
 @Composable
-private fun AttemptTaskCard(task: CdzResultTask) {
+internal fun AttemptTaskCard(task: CdzResultTask) {
     Panel {
         Text(
             "Баллы: ${fmt(task.score)} из ${fmt(task.maxScore)}",

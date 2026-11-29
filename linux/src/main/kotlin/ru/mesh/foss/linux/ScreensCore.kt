@@ -48,6 +48,7 @@ fun ScheduleScreen(client: MeshClient, store: LinuxSessionStore) {
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var selectedLesson by remember { mutableStateOf<JSONObject?>(null) }
+    var dayMarks by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
 
     LaunchedEffect(date, reload) {
         loading = true
@@ -55,6 +56,13 @@ fun ScheduleScreen(client: MeshClient, store: LinuxSessionStore) {
         try {
             lessons = withContext(Dispatchers.IO) {
                 client.getSchedule(store.studentId, date).objects()
+            }
+            // Оценки за день: в ответе расписания их обычно нет, берём из marks.
+            dayMarks = withContext(Dispatchers.IO) {
+                runCatching { client.getMarks(store.studentId, date, date) }
+                    .getOrDefault(emptyList())
+                    .groupBy { it.str("subjectId") }
+                    .mapValues { (_, list) -> list.map { it.optText("markText") } }
             }
         } catch (e: Exception) {
             error = e.message ?: "Не удалось загрузить расписание"
@@ -91,14 +99,16 @@ fun ScheduleScreen(client: MeshClient, store: LinuxSessionStore) {
             error != null -> ErrorBox(error!!) { reload++ }
             lessons.isEmpty() -> EmptyState("На этот день уроков нет")
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(lessons) { lesson -> LessonCard(lesson) { selectedLesson = lesson } }
+                items(lessons) { lesson ->
+                    LessonCard(lesson, dayMarks[lesson.str("subjectId")].orEmpty()) { selectedLesson = lesson }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LessonCard(lesson: JSONObject, onClick: () -> Unit) {
+private fun LessonCard(lesson: JSONObject, dayMarks: List<String>, onClick: () -> Unit) {
     Panel(onClick = onClick) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.width(92.dp)) {
@@ -126,6 +136,13 @@ private fun LessonCard(lesson: JSONObject, onClick: () -> Unit) {
                 val mark = lesson.num("mark")
                 if (mark != null) {
                     Text("Оценка: ${fmt(mark)}", color = MaterialTheme.colorScheme.primary)
+                }
+                if (dayMarks.isNotEmpty()) {
+                    Text(
+                        "Оценки: ${dayMarks.joinToString(", ")}",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }

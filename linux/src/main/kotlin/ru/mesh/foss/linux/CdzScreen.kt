@@ -3,6 +3,8 @@
 package ru.mesh.foss.linux
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -122,6 +124,8 @@ internal fun CdzRunner(
     var score by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var attemptCount by remember { mutableIntStateOf(0) }
     var lastAttemptId by remember { mutableStateOf<String?>(null) }
+    var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var viewResult by remember { mutableStateOf<JSONObject?>(null) }
     var started by remember { mutableStateOf(false) }
     var autoPrefill by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -176,6 +180,13 @@ internal fun CdzRunner(
             attemptCount = prepared.third.optInt("number_of_attempt", 0)
             lastAttemptId = prepared.third.optString("last_attempt_id")
                 .takeIf { it.isNotBlank() && it != "null" }
+            history = withContext(Dispatchers.IO) {
+                runCatching {
+                    prepared.first.attemptHistory(challenge)
+                        .optJSONArray("attempts")?.objects().orEmpty()
+                        .sortedByDescending { it.optLong("attempt_id") }
+                }.getOrDefault(emptyList())
+            }
             message = if (attemptCount > 0) {
                 "Попыток: $attemptCount" + if (lastAttemptId != null) " · есть незавершённая" else ""
             } else {
@@ -312,6 +323,20 @@ internal fun CdzRunner(
             return@Column
         }
 
+        val previous = viewResult
+        if (previous != null) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.padding(bottom = 8.dp)) {
+                    OutlinedButton(onClick = { viewResult = null }) { Text("← К попыткам") }
+                }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { AttemptSummary(previous.optJSONObject("attempt_info")) }
+                    items(parseResultTasks(previous)) { task -> AttemptTaskCard(task) }
+                }
+            }
+            return@Column
+        }
+
         when {
             loading -> LoadingBox("Готовлю попытку…")
             error != null -> ErrorBox(error!!) {
@@ -342,6 +367,45 @@ internal fun CdzRunner(
                         enabled = !busy && api != null,
                     ) {
                         Text(if (lastAttemptId != null) "Продолжить попытку" else "Начать попытку")
+                    }
+                    if (history.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Прошлые попытки", style = MaterialTheme.typography.titleSmall)
+                        history.forEach { attempt ->
+                            val id = attempt.optLong("attempt_id")
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Попытка #$id")
+                                    attempt.optString("started_at")
+                                        .takeIf { it.isNotBlank() && it != "null" }
+                                        ?.let {
+                                            Text(
+                                                ru.mesh.foss.core.DateText.formatDateTime(it),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            viewResult = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    api?.attemptResult(challenge, id)
+                                                }
+                                            }.getOrNull()
+                                            busy = false
+                                        }
+                                    },
+                                    enabled = !busy,
+                                ) { Text("Просмотр") }
+                            }
+                        }
                     }
                 }
             }
