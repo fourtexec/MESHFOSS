@@ -377,14 +377,14 @@ fun HomeworksScreen(
             studentId.isNullOrBlank() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        LoadingIndicator()
+                        ExpressiveLoading()
                         Spacer(Modifier.height(8.dp))
                         Text(Words.LoadingStudentProfile.text)
                     }
                 }
             }
             loading && !refreshing -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+                ExpressiveLoading()
             }
             error != null -> {
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -505,8 +505,15 @@ private fun HomeworkCard(
                     enabled = !savingDone
                 )
                 Spacer(Modifier.width(4.dp))
+                val subjectName = h.optString("subjectName").ifBlank { Words.Assignment.text }
+                ExpressiveAvatar(
+                    text = subjectName.trim().take(1).uppercase(),
+                    seed = h.optString("subjectId").ifBlank { subjectName },
+                    size = 34.dp
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    h.optString("subjectName").ifBlank { Words.Assignment.text },
+                    subjectName,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )

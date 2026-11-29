@@ -587,7 +587,7 @@ fun QrLoginPanel(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().glassPane().padding(20.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().glassPane().m3ePanel().padding(20.dp)) {
         Text(
             Words.SignInWithAQrLink.text,
             style = MaterialTheme.typography.titleLarge,

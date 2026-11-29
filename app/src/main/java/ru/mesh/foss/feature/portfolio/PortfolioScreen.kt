@@ -60,6 +60,9 @@ import ru.mesh.foss.data.model.PortfolioSubjectAverage
 import ru.mesh.foss.data.model.PortfolioWidget
 import ru.mesh.foss.ui.GlassButton
 import ru.mesh.foss.ui.GlassCard
+import ru.mesh.foss.ui.ExpressiveAvatar
+import ru.mesh.foss.ui.ExpressiveSectionHeader
+import ru.mesh.foss.ui.ExpressiveLoading
 import ru.mesh.foss.ui.LocalLiquidBottomPadding
 
 /** Read-only вкладка «Портфолио»: успеваемость, события, награды и диагностики. */
@@ -92,7 +95,7 @@ private fun PortfolioContent(
             modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            LoadingIndicator()
+            ExpressiveLoading()
         }
 
         state.error != null && state.context == null -> PortfolioError(
@@ -193,20 +196,11 @@ private fun PortfolioHeader(context: PortfolioContext?, state: PortfolioUiState)
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        PortfolioText.initials(name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                ExpressiveAvatar(
+                    text = PortfolioText.initials(name).ifBlank { "—" },
+                    seed = name.ifBlank { "mesh" },
+                    size = 64.dp,
+                )
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -252,7 +246,7 @@ private fun PortfolioHeader(context: PortfolioContext?, state: PortfolioUiState)
 private fun PortfolioStat(value: String, label: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f),
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
@@ -277,12 +271,7 @@ private fun PortfolioStat(value: String, label: String, modifier: Modifier = Mod
 
 @Composable
 private fun PortfolioSectionTitle(title: String) {
-    Text(
-        title,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-    )
+    ExpressiveSectionHeader(title = title, modifier = Modifier.padding(top = 4.dp))
 }
 
 @Composable

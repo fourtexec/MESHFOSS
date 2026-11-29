@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,7 @@ fun ProfileBody(
                 modifier = Modifier.fillMaxWidth().padding(24.dp),
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
-                LoadingIndicator()
+                ExpressiveLoading()
             }
             error != null -> {
                 Text(error!!, color = MaterialTheme.colorScheme.error)
@@ -91,6 +92,15 @@ fun ProfileBody(
                     .mapNotNull { p.optJSONArray("children")?.optJSONObject(it) }
                 val child = p.optJSONObject("defaultChild") ?: children.firstOrNull()
                 val parent = p.optJSONObject("parent")
+
+                ProfileHero(
+                    name = child?.optString("name").orEmpty().ifBlank { Words.Student.text },
+                    meta = listOfNotNull(
+                        child?.optString("className").orEmpty().takeIf { it.isNotBlank() },
+                        child?.optString("schoolName").orEmpty().takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                )
+                Spacer(Modifier.height(8.dp))
 
                 ProfileSection(Words.Student.text) {
                     ProfileRow(Words.FullName.text, child?.optString("name").orEmpty().ifBlank { "—" })
@@ -147,6 +157,43 @@ fun ProfileBody(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileHero(name: String, meta: String) {
+    val initials = name.split(' ', '.', '-')
+        .filter { it.isNotBlank() }
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExpressiveAvatar(
+                text = initials.ifBlank { "—" },
+                seed = name.ifBlank { "mesh" },
+                size = 64.dp
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                if (meta.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

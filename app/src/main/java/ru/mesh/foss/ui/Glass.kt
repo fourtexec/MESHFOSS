@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -166,11 +167,13 @@ fun GlassButton(
             content = content
         )
     } else {
+        // M3E: fill buttons are fully rounded pills unless the caller asks otherwise.
+        val plainShape = if (shape == MaterialTheme.shapes.large) CircleShape else shape
         Button(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            shape = shape,
+            shape = plainShape,
             colors = if (tint.isSpecified) {
                 ButtonDefaults.buttonColors(containerColor = tint, contentColor = contentColorFor(tint))
             } else {
@@ -207,11 +210,12 @@ fun GlassOutlinedButton(
             content = content
         )
     } else {
+        val plainShape = if (shape == MaterialTheme.shapes.large) CircleShape else shape
         OutlinedButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            shape = shape,
+            shape = plainShape,
             contentPadding = contentPadding,
             content = content
         )
@@ -244,11 +248,12 @@ fun GlassTonalButton(
             content = content
         )
     } else {
+        val plainShape = if (shape == MaterialTheme.shapes.large) CircleShape else shape
         FilledTonalButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            shape = shape,
+            shape = plainShape,
             contentPadding = contentPadding,
             content = content
         )
@@ -308,7 +313,13 @@ fun GlassFilterChip(
             label()
         }
     } else {
-        FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier)
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            label = label,
+            modifier = modifier,
+            shape = CircleShape
+        )
     }
 }
 
@@ -358,7 +369,8 @@ fun GlassIconButton(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
+    // M3E: larger, softer card corners everywhere.
+    shape: Shape = MaterialTheme.shapes.extraLarge,
     tint: Color = Color.Unspecified,
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit

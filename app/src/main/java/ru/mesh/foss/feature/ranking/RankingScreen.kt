@@ -221,14 +221,14 @@ fun RankingScreen(
             personId.isNullOrBlank() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        LoadingIndicator()
+                        ExpressiveLoading()
                         Spacer(Modifier.height(8.dp))
                         Text(Words.LoadingStudentProfile.text)
                     }
                 }
             }
             loading && !refreshing -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+                ExpressiveLoading()
             }
             error != null -> {
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -265,11 +265,8 @@ fun RankingScreen(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        "#${row.optInt("place")}",
-                                        modifier = Modifier.width(42.dp),
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    ExpressiveRankBadge(place = row.optInt("place"))
+                                    Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             row.optString("name").ifBlank { Words.Unnamed.text },

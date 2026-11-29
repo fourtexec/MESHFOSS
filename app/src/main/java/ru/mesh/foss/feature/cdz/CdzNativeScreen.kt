@@ -382,7 +382,7 @@ private fun LoadingPanel(
         verticalArrangement = Arrangement.Center,
     ) {
         if (error == null) {
-            LoadingIndicator()
+            ExpressiveLoading()
             Spacer(Modifier.height(16.dp))
             Text(
                 text = Words.CdzAttemptLoading.text,
@@ -703,7 +703,29 @@ private fun GameActions(
 ) {
     val motion = MaterialTheme.motionScheme
     val liquid = LocalDesign.current == Design.LIQUID
-    val inner: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+    Surface(
+        color = if (liquid) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = if (liquid) 0.dp else 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (liquid) {
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp).liquidChromeGlass(Liquid.BarShape)
+                } else {
+                    Modifier
+                }
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // Клавиатуру обрабатывает adjustResize окна. Второй imePadding
+                // здесь раздувал нижнюю панель после возврата из «недавних»
+                // приложений: Compose хранил старую высоту IME.
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             AnimatedVisibility(
                 visible = canPrev,
                 enter = fadeIn(animationSpec = motion.defaultEffectsSpec()) +
@@ -742,36 +764,6 @@ private fun GameActions(
                     onClick = onNext,
                 )
             }
-    }
-    if (!liquid) {
-        // M3E: выраженный плавающий тулбар (shape-morphing, spring), M3E-PLAIN без стекла.
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
-            modifier = Modifier.fillMaxWidth(),
-            content = inner
-        )
-    } else {
-        Surface(
-            color = androidx.compose.ui.graphics.Color.Transparent,
-            tonalElevation = 0.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).liquidChromeGlass(Liquid.BarShape)),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // Клавиатуру обрабатывает adjustResize окна. Второй imePadding
-                    // здесь раздувал нижнюю панель после возврата из «недавних»
-                    // приложений: Compose хранил старую высоту IME.
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = inner
-            )
         }
     }
 }

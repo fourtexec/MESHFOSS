@@ -12,6 +12,7 @@ import ru.mesh.foss.feature.olympiads.ProgrammingResultData
 import ru.mesh.foss.ui.Design
 import ru.mesh.foss.ui.GlassButton
 import ru.mesh.foss.ui.GlassCard
+import ru.mesh.foss.ui.ExpressiveLoading
 import ru.mesh.foss.ui.LiquidTopBar
 import ru.mesh.foss.ui.LocalDesign
 
@@ -99,7 +100,9 @@ fun CdzAttemptResultScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(title) },
+                    title = {
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    },
                     navigationIcon = {
                         IconButton(onClick = onClose) {
                             Text("‹", style = MaterialTheme.typography.headlineMedium)
@@ -149,7 +152,7 @@ private enum class ResultPhase { Loading, Error, Content }
 private fun ResultLoading() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LoadingIndicator()
+            ExpressiveLoading()
             Spacer(Modifier.height(16.dp))
             Text(
                 Words.CdzAttemptLoading.text,

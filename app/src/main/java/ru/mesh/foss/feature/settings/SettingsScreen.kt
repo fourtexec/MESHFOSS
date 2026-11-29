@@ -86,7 +86,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 sections.forEach { (id, title) ->
                     item(key = id) {
-                        FilterChip(selected = section == id, onClick = { section = id }, label = { Text(title) })
+                        GlassFilterChip(selected = section == id, onClick = { section = id }, label = { Text(title) })
                     }
                 }
             }
@@ -105,11 +105,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         Spacer(Modifier.height(8.dp))
                         GlassCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
-                                Text(
-                                    Words.Design.text,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                ExpressiveSectionHeader(title = Words.Design.text)
                                 Spacer(Modifier.height(4.dp))
                                 val design = LocalDesign.current
                                 val setDesign = LocalDesignSetter.current
@@ -148,11 +144,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         Spacer(Modifier.height(8.dp))
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    Words.Appearance.text,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                ExpressiveSectionHeader(title = Words.Appearance.text)
                                 Spacer(Modifier.height(4.dp))
                                 AppTheme.ids.chunked(2).forEach { pair ->
                                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,11 +208,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                     "app" -> {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    Words.Application.text,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                ExpressiveSectionHeader(title = Words.Application.text)
                                 Spacer(Modifier.height(6.dp))
                                 SettingsRow(Words.Server.text, MeshCore.HOST.removePrefix("https://"))
                                 SettingsRow(
@@ -309,11 +297,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    Words.UpdateChannel.text,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                ExpressiveSectionHeader(title = Words.UpdateChannel.text)
                                 Spacer(Modifier.height(4.dp))
                                 // Content-lambda ButtonGroup не @Composable — переводим заранее.
                                 val releasesLabel = Words.Stable.text
@@ -400,7 +384,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         Spacer(Modifier.height(8.dp))
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(Words.MeshToken.text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                ExpressiveSectionHeader(title = Words.MeshToken.text)
                                 Spacer(Modifier.height(6.dp))
                                 SettingsRow(Words.MaskedToken.text, tokenInfo.optString("mask").ifBlank { "—" })
                                 SettingsRow(
@@ -456,7 +440,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         Spacer(Modifier.height(8.dp))
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(Words.Account.text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                ExpressiveSectionHeader(title = Words.Account.text)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     if (profile != null) Words.ProfileLoaded.text

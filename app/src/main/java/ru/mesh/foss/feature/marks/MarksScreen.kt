@@ -329,7 +329,7 @@ fun MarksScreen(
                 studentId.isNullOrBlank() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            LoadingIndicator()
+                            ExpressiveLoading()
                             Spacer(Modifier.height(8.dp))
                             Text(Words.LoadingStudentProfile.text)
                         }
@@ -344,7 +344,7 @@ fun MarksScreen(
                     error = finalError
                 )
                 loading && !refreshing -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
+                    ExpressiveLoading()
                 }
                 error != null -> {
                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -767,7 +767,7 @@ private fun FinalMarksSection(
         Spacer(Modifier.height(8.dp))
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+                ExpressiveLoading()
             }
             error != null -> Text(
                 error,
@@ -957,6 +957,12 @@ private fun SubjectMarksCard(subject: JSONObject, onClick: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            ExpressiveAvatar(
+                text = name.trim().take(1).uppercase(),
+                seed = subject.optString("subjectId").ifBlank { name },
+                size = 42.dp
+            )
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     name,
@@ -986,7 +992,20 @@ private fun SubjectSummaryCard(subject: JSONObject) {
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExpressiveAvatar(
+                    text = name.trim().take(1).uppercase(),
+                    seed = subject.optString("subjectId").ifBlank { name },
+                    size = 44.dp
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SummaryStat(Words.AverageScore.text, formatMark(average))

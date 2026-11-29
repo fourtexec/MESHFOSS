@@ -126,13 +126,13 @@ fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
         when {
             personId.isNullOrBlank() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    LoadingIndicator()
+                    ExpressiveLoading()
                     Spacer(Modifier.height(8.dp))
                     Text(Words.LoadingStudentProfile.text)
                 }
             }
             loading && !refreshing -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+                ExpressiveLoading()
             }
             error != null -> Column(
                 modifier = Modifier.fillMaxSize(),
@@ -277,13 +277,7 @@ private fun mealLabel(kind: Int): String = when (kind) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-    )
+    ExpressiveSectionHeader(title = text, modifier = Modifier.padding(top = 4.dp))
 }
 
 @Composable
@@ -294,11 +288,20 @@ private fun BalanceCard(balances: JSONArray) {
         tint = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                Words.AccountBalance.text,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapedPainterIcon(
+                    iconRes = R.drawable.ic_nav_food,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    size = 40.dp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    Words.AccountBalance.text,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Spacer(Modifier.height(6.dp))
             if (balances.length() == 0) {
                 Text(Words.Unavailable.text, style = MaterialTheme.typography.bodyMedium)

@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
@@ -83,7 +84,9 @@ fun CdzVideoScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(heading) },
+                    title = {
+                        Text(heading, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    },
                     navigationIcon = {
                         IconButton(onClick = onClose) {
                             Text("‹", style = MaterialTheme.typography.headlineMedium)

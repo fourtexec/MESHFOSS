@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.SimpleDateFormat
 import ru.mesh.foss.ui.GlassCard
+import ru.mesh.foss.ui.ShapedPainterIcon
+import ru.mesh.foss.ui.ExpressiveLoading
 import ru.mesh.foss.ui.LocalLiquidBottomPadding
 import ru.mesh.foss.data.MeshClient
 import ru.mesh.foss.core.MeshCore
@@ -72,7 +75,7 @@ fun AttendanceScreen(
         )
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+                ExpressiveLoading()
             }
             state.error != null -> ErrorCard(state.error!!, vm::refresh)
             else -> AttendanceBody(state.snapshot)
@@ -154,12 +157,14 @@ private fun AttendanceBody(snapshot: AttendanceSnapshot?) {
                     label = Words.Absences.text,
                     value = absenceCount.toString(),
                     accent = absenceCount > 0,
+                    iconRes = R.drawable.ic_nav_attendance,
                     modifier = Modifier.weight(1f),
                 )
                 SummaryCard(
                     label = Words.Visits.text,
                     value = snapshot.visits.payload.sumOf { it.visits.size }.toString(),
                     accent = false,
+                    iconRes = R.drawable.ic_watch,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -187,17 +192,37 @@ private fun AttendanceBody(snapshot: AttendanceSnapshot?) {
 }
 
 @Composable
-private fun SummaryCard(label: String, value: String, accent: Boolean, modifier: Modifier = Modifier) {
+private fun SummaryCard(
+    label: String,
+    value: String,
+    accent: Boolean,
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+) {
     GlassCard(modifier) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (accent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ShapedPainterIcon(
+                iconRes = iconRes,
+                containerColor = if (accent) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = if (accent) MaterialTheme.colorScheme.onErrorContainer
+                else MaterialTheme.colorScheme.onSecondaryContainer,
+                size = 42.dp,
             )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    value,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (accent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

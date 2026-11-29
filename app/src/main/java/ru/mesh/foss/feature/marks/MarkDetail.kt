@@ -65,7 +65,7 @@ fun MarkDetailDialog(
         text = {
             if (loading) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
+                    ExpressiveLoading()
                 }
             } else if (error != null) {
                 Text(error!!, color = MaterialTheme.colorScheme.error)

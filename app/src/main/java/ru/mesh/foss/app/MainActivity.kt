@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -513,6 +514,13 @@ fun BootScreen() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // M3E: выраженный загрузчик в контейнере (shape-morphing) + spring-движение.
+        ShapedPainterIcon(
+            iconRes = R.drawable.ic_launcher_foreground,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            size = 76.dp,
+        )
+        Spacer(Modifier.height(20.dp))
         ContainedLoadingIndicator()
         Spacer(Modifier.height(16.dp))
         Text(Words.LoadingMeshProfile.text)
@@ -754,7 +762,13 @@ fun MainScaffold(
             }
             TopAppBar(
                 title = {
-                    Text(screenTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        screenTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 },
                 actions = topActions
             )
@@ -1193,7 +1207,20 @@ fun LoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.align(Alignment.End)) { LanguagePicker() }
-        Text(Words.SignInToMesh.text, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+        // M3E: фирменный знак в полигональной форме — первое, что видит пользователь.
+        ShapedPainterIcon(
+            iconRes = R.drawable.ic_launcher_foreground,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            size = 88.dp,
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(
+            Words.SignInToMesh.text,
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
         Spacer(Modifier.height(12.dp))
 
         // Основной и единственный видимый способ входа — одноразовая QR-ссылка.

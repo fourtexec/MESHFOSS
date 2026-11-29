@@ -33,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -628,7 +630,7 @@ private fun MoskvenokProcessingCard(onRetry: () -> Unit, retrying: Boolean) {
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LoadingIndicator()
+            ExpressiveLoading()
             Spacer(Modifier.height(16.dp))
             Text(
                 Words.MoskvenokProcessing.text,
