@@ -846,9 +846,16 @@ class MeshClient(
         }
     }
 
-    /** Changes the manual checkbox of an ordinary homework entry. */
-    fun setOrdinaryHomeworkDone(homework: JSONObject, done: Boolean): Boolean {
-        val entry = MeshCdz.ordinaryEntry(homework) ?: throw MeshCore.MeshError(Words.MissingHomework.text, "bad-homework")
+    /**
+     * Changes the manual checkbox of a homework entry.
+     *
+     * Digital/CDZ materials included: the checkbox reflects the diary mark,
+     * not the CDZ attempt status, so it stays manually togglable as in 2.x.
+     */
+    fun setHomeworkDone(homework: JSONObject, done: Boolean): Boolean {
+        val entry = homework.optString("entryStudentId")
+            .takeIf { it.isNotBlank() && it != "null" }
+            ?: throw MeshCore.MeshError(Words.MissingHomework.text, "bad-homework")
         val kind = homework.optString("entryType").ifBlank { "OO" }.uppercase(Locale.US)
         val path = MeshCore.Paths.homeworkDone(entry)
         val response = execute({

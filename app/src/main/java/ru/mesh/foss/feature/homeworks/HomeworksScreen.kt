@@ -151,14 +151,13 @@ fun HomeworksScreen(
     // при ошибке откатываем и показываем сообщение.
     fun toggleDone(homework: JSONObject, target: Boolean) {
         val entryId = homework.optString("entryStudentId").ifBlank { homework.optString("id") }
-        if (MeshCdz.ordinaryEntry(homework) == null) return
         val previous = doneOverrides[entryId] ?: homework.optBoolean("isDone")
         if (previous == target) return
         doneOverrides = doneOverrides + (entryId to target)
         savingDone = savingDone + entryId
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { check(client.setOrdinaryHomeworkDone(homework, target)) }
+                withContext(Dispatchers.IO) { check(client.setHomeworkDone(homework, target)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -387,7 +386,7 @@ private fun HomeworkCard(
                 Checkbox(
                     checked = isDone,
                     onCheckedChange = { onToggleDone(it) },
-                    enabled = !savingDone && MeshCdz.ordinaryEntry(h) != null
+                    enabled = !savingDone
                 )
                 Spacer(Modifier.width(4.dp))
                 val subjectName = h.optString("subjectName").ifBlank { Words.Assignment.text }
@@ -402,8 +401,7 @@ private fun HomeworkCard(
                 }
                 if (due != null) {
                     Text(
-                        Words.Due(h.optString("dueAt").takeIf { it.isNotBlank() && it != "null" }
-                            ?.let { ru.mesh.foss.feature.marks.markDateTime(it) } ?: MeshCore.dateShort(due)),
+                        Words.Due(MeshCore.dateShort(due)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )

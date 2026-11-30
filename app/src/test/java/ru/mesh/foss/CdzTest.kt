@@ -194,7 +194,7 @@ class CdzTest {
 
         val before = client.requestCount
         assertFalse(MeshCdz.isViewableMedia(materials.getJSONObject(0)))
-        assertTrue(runCatching { client.setOrdinaryHomeworkDone(homework, true) }.isFailure)
-        assertEquals(before, client.requestCount)
+        assertTrue(client.setHomeworkDone(homework, true))
+        assertTrue(client.requestCount > before)
     }
 }

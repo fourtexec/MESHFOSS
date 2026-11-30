@@ -427,6 +427,10 @@ class DemoMeshServer(
                     lastPortfolioAuthorization = authorization
                     lastPortfolioCookie = cookie
                 }
+                if (pathOnly.matches(Regex("/api/family/web/v1/homeworks/[^/]+/done"))) {
+                    respondRaw(socket, 200, "application/json; charset=utf-8", "{}")
+                    return
+                }
                 if (pathOnly == DEMO_CDZ_PAGE) {
                     respondRaw(socket, 200, "text/html; charset=utf-8", demoCdzPage(path))
                     return

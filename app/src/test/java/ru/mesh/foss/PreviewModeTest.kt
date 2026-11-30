@@ -60,7 +60,7 @@ class PreviewModeTest {
 
         val homeworks = client.getHomeworks(PreviewMockInterceptor.PREVIEW_STUDENT_ID, MeshCore.addDays(today, -7), today)
         assertTrue(homeworks.isNotEmpty())
-        assertTrue(client.setOrdinaryHomeworkDone(org.json.JSONObject().put("entryStudentId", "pv-hw-1").put("materials", org.json.JSONArray()), true))
+        assertTrue(client.setHomeworkDone(org.json.JSONObject().put("entryStudentId", "pv-hw-1").put("materials", org.json.JSONArray()), true))
 
         val attendance = client.getAttendance(PreviewMockInterceptor.PREVIEW_STUDENT_ID, MeshCore.addDays(today, -7), today)
         assertFalse(attendance.attendance.isEmpty())
