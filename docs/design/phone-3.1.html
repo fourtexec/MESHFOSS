@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Дневник · MESHFOSS</title>
+  <style>
+    * { box-sizing: border-box }
+    html, body { margin: 0; min-height: 100% }
+    body { font-family: Roboto, "Noto Sans", Arial, sans-serif; background: #e7e1ef; -webkit-tap-highlight-color: transparent }
+    button, input { font: inherit; color: inherit }
+    button { border: 0; background: none; cursor: pointer; -webkit-appearance: none }
+    button:focus-visible, input:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px }
+    button:active { filter: brightness(.96) }
+    h1, h2, h3, p { margin: 0 }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden }
+    .icon { width: 24px; height: 24px; flex: none; fill: currentColor; display: block }
+    .stage { display: flex; justify-content: center; align-items: center; gap: 44px; min-height: 100dvh }
+    .phone {
+      --surface: #fcf8ff; --on-surface: #211b2a; --muted: #605967; --surface-low: #f0eaf6; --surface-mid: #eae2f0;
+      --primary: #6740a2; --on-primary: #fff; --primary-container: #eaddff; --on-primary-container: #3c1f67;
+      --secondary-container: #e4d8f4; --on-secondary-container: #49365c; --tertiary-container: #d3ec9f; --on-tertiary-container: #263c10;
+      --peach: #ffe2cc; --on-peach: #724323; --aqua: #c9ede8; --on-aqua: #175751; --berry: #eed9ed; --on-berry: #713e67;
+      --flower: #8251c0; --on-flower: #fff5ff; --dock: #f2ecf8; --line: #ded5e5; --shadow: #35224722;
+      color-scheme: light; width: min(100%, 412px); height: min(890px, 94dvh); position: relative; overflow: hidden;
+      background: var(--surface); color: var(--on-surface); border-radius: 35px; box-shadow: 0 16px 70px -24px #29143f52;
+      display: flex; flex-direction: column; isolation: isolate;
+    }
+    .phone.dark {
+      --surface: #17131c; --on-surface: #eae2ee; --muted: #c7bdce; --surface-low: #27222d; --surface-mid: #332c39;
+      --primary: #d4b8ff; --on-primary: #391d64; --primary-container: #4b326c; --on-primary-container: #f5eaff;
+      --secondary-container: #503c62; --on-secondary-container: #efdcff; --tertiary-container: #344921; --on-tertiary-container: #d1eca0;
+      --peach: #533829; --on-peach: #ffceaa; --aqua: #1c4946; --on-aqua: #ade4db; --berry: #533246; --on-berry: #efbfde;
+      --flower: #d0abff; --on-flower: #42215d; --dock: #2b2532; --line: #433a4b; --shadow: #0008;
+      color-scheme: dark;
+    }
+    .status { display: flex; align-items: center; gap: 3px; justify-content: flex-end; height: 38px; min-height: 38px; padding: 8px 26px 0; }
+    .status time { margin-right: auto; font-size: 13px; font-weight: 720; font-variant-numeric: tabular-nums }
+    .status .icon { width: 15px; height: 15px }
+    header { display: flex; align-items: center; padding: 14px 20px 10px 24px; gap: 5px }
+    header h1 { flex: 1; font-size: clamp(31px,8vw,40px); font-weight: 780; letter-spacing: -.065em; line-height: 1.15 }
+    .icon-button { min-width: 44px; height: 44px; padding: 10px; display: grid; place-items: center; border-radius: 50% }
+    .icon-button.tonal { background: var(--surface-low) }
+    .scroll { padding: 0 20px 113px; overflow-y: auto; scrollbar-width: none; flex: 1; overscroll-behavior: contain }
+    .scroll::-webkit-scrollbar { display: none }
+    .date { margin: 0 4px 16px; color: var(--muted); font-size: 14px; font-weight: 520 }
+    .segments { display: flex; gap: 3px; margin-bottom: 12px }
+    .segments button { height: 42px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; font-weight: 690; font-size: 14px; background: var(--surface-mid); color: var(--on-surface); border-radius: 7px }
+    .segments button:first-child { border-top-left-radius: 24px; border-bottom-left-radius: 24px }
+    .segments button:last-child { border-top-right-radius: 24px; border-bottom-right-radius: 24px }
+    .segments button[aria-pressed=true] { border-radius: 24px; background: var(--primary); color: var(--on-primary) }
+    .segments .icon { height: 17px; width: 17px }
+    .hero { display: block; position: relative; text-align: left; width: 100%; isolation: isolate; overflow: hidden; min-height: 169px; border-radius: 29px; padding: 17px 19px; background: var(--primary-container); color: var(--on-primary-container) }
+    .hero .kicker { width: fit-content; border-radius: 100px; padding: 5px 9px; display: flex; gap: 5px; align-items: center; font-size: 11px; line-height: 16px; font-weight: 710; background: color-mix(in srgb,var(--surface) 44%,transparent) }
+    .kicker .icon { width: 15px; height: 15px }
+    .hero h2 { font-size: clamp(29px, 8.6vw, 37px); font-weight: 780; letter-spacing: -.065em; line-height: 1.12; margin: 14px 0 7px; max-width: 69% }
+    .time-line { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 650 }
+    .time-line .icon { width: 16px; height: 16px }
+    .room { display: block; margin-top: 3px; font-size: 13px; font-weight: 470; }
+    .bloom { width: 106px; height: 106px; position: absolute; top: 50%; right: 15px; transform: translateY(-45%) rotate(-12deg); color: var(--flower); display: grid; place-items: center; z-index: -1 }
+    .bloom .shape { width: 100%; height: 100%; position: absolute }
+    .bloom .glyph { color: var(--on-flower); width: 50%; height: 50%; transform: rotate(12deg) }
+    .group { margin-top: 17px }
+    .group-title { display: flex; align-items: center; justify-content: space-between; min-height: 39px; margin: 0 2px 6px 4px }
+    .group-title h2 { font-size: 23px; letter-spacing: -.055em; font-weight: 740 }
+    .link { display: inline-flex; gap: 2px; align-items: center; font-size: 13px; color: var(--primary); font-weight: 680; min-height: 40px; padding: 0 6px }
+    .link .icon, .row-arrow { width: 18px; height: 18px }
+    .list { display: grid; gap: 3px; border-radius: 23px; overflow: hidden }
+    .row { background: var(--surface-low); border-radius: 6px; min-height: 65px; width: 100%; padding: 8px 13px; display: flex; align-items: center; text-align: left; gap: 11px }
+    .tile { display: grid; place-items: center; flex: none; width: 40px; height: 40px }
+    .tile .icon { width: 21px; height: 21px }
+    .tile.peach { color: var(--on-peach); background: var(--peach); border-radius: 13px 15px 11px 15px }
+    .tile.aqua { color: var(--on-aqua); background: var(--aqua); border-radius: 50% 50% 12px 12px }
+    .tile.berry { color: var(--on-berry); background: var(--berry); border-radius: 14px 50% 14px 50% }
+    .tile.green { color: var(--on-tertiary-container); background: var(--tertiary-container); border-radius: 50% }
+    .row-text { min-width: 0; flex: 1; }
+    .row-text strong { font-size: 15px; font-weight: 700; letter-spacing: -.025em; display: block }
+    .row-text small { font-size: 12px; line-height: 1.45; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .row-arrow { color: var(--muted) }
+    .grade { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--on-tertiary-container); background: var(--tertiary-container); font-size: 21px; font-weight: 760; }
+    .grade.four { color: var(--on-secondary-container); background: var(--secondary-container) }
+    .dock-wrap { pointer-events: none; position: absolute; bottom: 0; width: 100%; padding: 20px 13px 15px; background: linear-gradient(transparent,var(--surface) 36%); }
+    nav { pointer-events: auto; padding: 6px 4px; background: var(--dock); border: 1px solid var(--line); position: relative; display: flex; border-radius: 28px; box-shadow: 0 5px 17px var(--shadow) }
+    nav button { position: relative; min-width: 0; flex: 1; padding: 3px 0; display: grid; gap: 4px; justify-items: center; font-size: 10px; font-weight: 580; color: var(--muted); line-height: 1.35 }
+    nav button[aria-current=page] { color: var(--on-secondary-container); font-weight: 730 }
+    nav .nav-icon { display: grid; place-items: center; width: 48px; height: 28px }
+    nav .icon { width: 21px; height: 21px }
+    .indicator { pointer-events:none; position:absolute; top:8px; left:calc(4px + (100% - 8px)/10); transform:translateX(-50%); height:29px; width:48px; border-radius:18px 13px; background:var(--secondary-container); transition:left .38s cubic-bezier(.2,.8,.2,1),border-radius .3s }
+    [data-overlay] { position: absolute; z-index: 4; inset: 0; background: #140f1b66; display: grid; align-items: end }
+    [data-overlay][hidden] { display:none }
+    .sheet { border-radius: 28px 28px 0 0; max-height: 80%; overflow:auto; background:var(--surface); color:var(--on-surface); padding: 15px 20px 26px }
+    .sheet::before { content:''; display:block; margin:0 auto 15px; width:36px; height:4px; background:var(--line); border-radius:3px }
+    .sheet-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px }
+    .sheet h2 { font-size:25px; letter-spacing:-.04em }
+    .sheet p { color: var(--muted); line-height:1.55; margin:8px 0 }
+    input { width:100%; padding:13px 16px; border-radius:22px; background:var(--surface-low); border:0; margin-bottom:10px }
+    .empty { color:var(--muted); margin:16px 4px }
+    @media(max-width:850px) { .phone:nth-child(2) {display:none} .stage { min-height:100dvh } .phone { width: min(100%,480px); height:100dvh; max-height:none; border-radius:0; box-shadow:none } }
+    @media(max-width:360px) { .bloom {width:83px;height:83px;right:9px} .hero h2{max-width:72%} .scroll {padding-left:14px;padding-right:14px} }
+    @media(prefers-reduced-motion: reduce) { *, *::before { transition-duration:0s!important; animation-duration:0s!important } }
+  </style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<!-- Material Symbols Outlined • Google, Apache License 2.0. -->
+<symbol id="i-home" viewBox="0 -960 960 960"><path d="M240-200h120v-240h240v240h120v-360L480-740 240-560v360Zm-80 80v-480l320-240 320 240v480H520v-240h-80v240H160Zm320-350Z"/></symbol>
+<symbol id="i-assignment" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h168q13-36 43.5-58t68.5-22q38 0 68.5 22t43.5 58h168q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm80-80h280v-80H280v80Zm0-160h400v-80H280v80Zm0-160h400v-80H280v80Zm200-190q13 0 21.5-8.5T510-820q0-13-8.5-21.5T480-850q-13 0-21.5 8.5T450-820q0 13 8.5 21.5T480-790ZM200-200v-560 560Z"/></symbol>
+<symbol id="i-marks" viewBox="0 -960 960 960"><path d="m354-287 126-76 126 77-33-144 111-96-146-13-58-136-58 135-146 13 111 97-33 143ZM233-120l65-281L80-590l288-25 112-265 112 265 288 25-218 189 65 281-247-149-247 149Zm247-350Z"/></symbol>
+<symbol id="i-more" viewBox="0 -960 960 960"><path d="M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z"/></symbol>
+<symbol id="i-search" viewBox="0 -960 960 960"><path d="M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></symbol>
+<symbol id="i-settings" viewBox="0 -960 960 960"><path d="m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z"/></symbol>
+<symbol id="i-calendar" viewBox="0 -960 960 960"><path d="M580-240q-42 0-71-29t-29-71q0-42 29-71t71-29q42 0 71 29t29 71q0 42-29 71t-71 29ZM200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Z"/></symbol>
+<symbol id="i-architecture" viewBox="0 -960 960 960"><path d="m270-120-10-88 114-314q15 14 32.5 23.5T444-484L334-182l-64 62Zm420 0-64-62-110-302q20-5 37.5-14.5T586-522l114 314-10 88ZM480-520q-50 0-85-35t-35-85q0-39 22.5-69.5T440-752v-88h80v88q35 12 57.5 42.5T600-640q0 50-35 85t-85 35Zm0-80q17 0 28.5-11.5T520-640q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640q0 17 11.5 28.5T480-600Z"/></symbol>
+<symbol id="i-book" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454ZM260-320q47 0 91.5 10.5T440-278v-394q-41-24-87-36t-93-12q-36 0-71.5 7T120-692v396q35-12 69.5-18t70.5-6Zm260 42q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q46-24 96-36t102-12q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 102 12t96 36q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59ZM280-494Z"/></symbol>
+<symbol id="i-functions" viewBox="0 -960 960 960"><path d="M240-160v-80l260-240-260-240v-80h480v120H431l215 200-215 200h289v120H240Z"/></symbol>
+<symbol id="i-bolt" viewBox="0 -960 960 960"><path d="m422-232 207-248H469l29-227-185 267h139l-30 208ZM320-80l40-280H160l360-520h80l-40 320h240L400-80h-80Zm151-390Z"/></symbol>
+<symbol id="i-history" viewBox="0 -960 960 960"><path d="M200-280v-280h80v280h-80Zm240 0v-280h80v280h-80ZM80-120v-80h800v80H80Zm600-160v-280h80v280h-80ZM80-640v-80l400-200 400 200v80H80Zm178-80h444-444Zm0 0h444L480-830 258-720Z"/></symbol>
+<symbol id="i-leaf" viewBox="0 -960 960 960"><path d="M216-176q-45-45-70.5-104T120-402q0-63 24-124.5T222-642q35-35 86.5-60t122-39.5Q501-756 591.5-759t202.5 7q8 106 5 195t-16.5 160.5q-13.5 71.5-38 125T684-182q-53 53-112.5 77.5T450-80q-65 0-127-25.5T216-176Zm112-16q29 17 59.5 24.5T450-160q46 0 91-18.5t86-59.5q18-18 36.5-50.5t32-85Q709-426 716-500.5t2-177.5q-49-2-110.5-1.5T485-670q-61 9-116 29t-90 55q-45 45-62 89t-17 85q0 59 22.5 103.5T262-246q42-80 111-153.5T534-520q-72 63-125.5 142.5T328-192Zm0 0Zm0 0Z"/></symbol>
+<symbol id="i-chevron" viewBox="0 -960 960 960"><path d="M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z"/></symbol>
+<symbol id="i-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></symbol>
+<symbol id="i-close" viewBox="0 -960 960 960"><path d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"/></symbol>
+<symbol id="i-clock" viewBox="0 -960 960 960"><path d="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-400Zm0 320q133 0 226.5-93.5T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160Z"/></symbol>
+<symbol id="i-school" viewBox="0 -960 960 960"><path d="M480-120 200-272v-240L40-600l440-240 440 240v320h-80v-276l-80 44v240L480-120Zm0-332 274-148-274-148-274 148 274 148Zm0 241 200-108v-151L480-360 280-470v151l200 108Zm0-241Zm0 90Zm0 0Z"/></symbol>
+<symbol id="i-signal" viewBox="0 -960 960 960"><path d="m80-80 800-800v800H80Z"/></symbol>
+<symbol id="i-wifi" viewBox="0 -960 960 960"><path d="M480-120q-42 0-71-29t-29-71q0-42 29-71t71-29q42 0 71 29t29 71q0 42-29 71t-71 29ZM254-346l-84-86q59-59 138.5-93.5T480-560q92 0 171.5 35T790-430l-84 84q-44-44-102-69t-124-25q-66 0-124 25t-102 69ZM84-516 0-600q92-94 215-147t265-53q142 0 265 53t215 147l-84 84q-77-77-178.5-120.5T480-680q-116 0-217.5 43.5T84-516Z"/></symbol>
+<symbol id="i-battery" viewBox="0 -960 960 960"><path d="M320-80q-17 0-28.5-11.5T280-120v-640q0-17 11.5-28.5T320-800h80v-80h160v80h80q17 0 28.5 11.5T680-760v640q0 17-11.5 28.5T640-80H320Z"/></symbol>
+<symbol id="i-flower" viewBox="0 0 100 100"><path d="M50.000,1.500C52.628,1.500 55.472,3.831 57.884,5.290C60.295,6.748 61.998,9.352 64.467,10.251C66.937,11.150 69.915,10.250 72.700,10.682C75.485,11.115 79.162,11.158 81.175,12.847C83.188,14.536 83.869,18.150 84.778,20.817C85.688,23.485 85.319,26.574 86.633,28.850C87.947,31.126 90.807,32.351 92.662,34.472C94.517,36.594 97.307,38.990 97.763,41.578C98.220,44.166 96.418,47.372 95.400,50.000C94.382,52.628 92.114,54.757 91.657,57.345C91.201,59.933 92.605,62.710 92.662,65.528C92.720,68.345 93.316,71.974 92.002,74.250C90.688,76.526 87.247,77.824 84.778,79.183C82.310,80.542 79.203,80.715 77.190,82.404C75.177,84.093 74.467,87.122 72.700,89.318C70.933,91.513 69.057,94.676 66.588,95.575C64.119,96.474 60.648,95.256 57.884,94.710C55.119,94.164 52.628,92.300 50.000,92.300C47.372,92.300 44.881,94.164 42.116,94.710C39.352,95.256 35.881,96.474 33.412,95.575C30.943,94.676 29.067,91.513 27.300,89.318C25.533,87.122 24.823,84.093 22.810,82.404C20.797,80.715 17.690,80.542 15.222,79.183C12.753,77.824 9.312,76.526 7.998,74.250C6.684,71.974 7.280,68.345 7.338,65.528C7.395,62.710 8.799,59.933 8.343,57.345C7.886,54.757 5.618,52.628 4.600,50.000C3.582,47.372 1.780,44.166 2.237,41.578C2.693,38.990 5.483,36.594 7.338,34.472C9.193,32.351 12.053,31.126 13.367,28.850C14.681,26.574 14.312,23.485 15.222,20.817C16.131,18.150 16.812,14.536 18.825,12.847C20.838,11.158 24.515,11.115 27.300,10.682C30.085,10.250 33.063,11.150 35.533,10.251C38.002,9.352 39.705,6.748 42.116,5.290C44.528,3.831 47.372,1.500 50.000,1.500Z"/></symbol>
+</defs></svg>
+<div class="stage"></div>
+<script>
+const days = [
+  {date:'Понедельник, 30 ноября', subject:'Геометрия', time:'09:45 — 10:30', room:'Кабинет 204', type:'Ближайший урок', glyph:'architecture',
+   lessons:[['Геометрия','09:45 — 10:30 · Кабинет 204','architecture','aqua'],['Физика','10:40 — 11:25 · Кабинет 315','bolt','peach'],['История','11:45 — 12:30 · Кабинет 112','history','berry']],
+   tasks:[['Литература','Прочитать главы 3 и 4','book','peach'],['Алгебра','Решить уравнения № 128–130','functions','aqua']],
+   marks:[['Физика','Лабораторная работа','bolt','green','5'],['История','Устный ответ','history','berry','4']]},
+  {date:'Вторник, 1 декабря', subject:'Биология', time:'08:50 — 09:35', room:'Кабинет 310', type:'Первый урок', glyph:'leaf',
+   lessons:[['Биология','08:50 — 09:35 · Кабинет 310','leaf','green'],['Литература','09:45 — 10:30 · Кабинет 215','book','peach']],
+   tasks:[['Биология','Подготовить рисунок листа','leaf','green'],['История','Прочитать параграф 8','history','berry']], marks:[]}
+];
+const tabs = [['Дневник','home'],['Расписание','calendar'],['Задания','assignment'],['Оценки','marks'],['Ещё','more']];
+const node = (tag, cls, text) => {const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e};
+function icon(name, cls='') {const e=document.createElementNS('http://www.w3.org/2000/svg','svg'); e.setAttribute('class','icon '+cls);e.setAttribute('aria-hidden','true'); const use=document.createElementNS(e.namespaceURI,'use');use.setAttribute('href','#i-'+name);e.append(use);return e}
+function button(label, cls, fn) {const b=node('button',cls);b.type='button'; if(label)b.setAttribute('aria-label',label);b.onclick=fn;return b}
+function mount(initialDark) {
+  let tab=0, day=0, lastFocus=null;
+  const phone=node('main','phone'+(initialDark?' dark':'')); phone.setAttribute('aria-label',initialDark?'Тёмная тема':'Светлая тема');
+  const status=node('div','status');status.setAttribute('aria-hidden','true');status.append(node('time','','09:41'),icon('signal'),icon('wifi'),icon('battery'));
+  const header=node('header'), title=node('h1'), search=button('Поиск','icon-button',openSearch), settings=button('Настройки','icon-button tonal',openSettings);
+  search.append(icon('search'));settings.append(icon('settings'));header.append(title,search,settings);
+  const scroll=node('div','scroll'), dock=node('div','dock-wrap'), nav=node('nav'), indicator=node('div','indicator'), overlay=node('div');
+  nav.setAttribute('aria-label','Разделы дневника');overlay.dataset.overlay='';overlay.hidden=true;
+  const sheet=node('section','sheet');sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');overlay.append(sheet);
+  overlay.onclick=e=>{if(e.target===overlay)closeSheet()};
+  phone.onkeydown=e=>{if(e.key==='Escape'&&!overlay.hidden)closeSheet()};
+  nav.append(indicator);const navItems=tabs.map(([name,glyph],i)=>{const b=button(null,'',()=>go(i));const shape=node('span','nav-icon');shape.append(icon(glyph));b.append(shape,node('span','',name));nav.append(b);return b});dock.append(nav);
+  phone.append(status,header,scroll,dock,overlay);document.querySelector('.stage').append(phone);
+  function closeSheet(){overlay.hidden=true;header.inert=scroll.inert=dock.inert=false;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})}
+  function showSheet(label) {
+    if(overlay.hidden)lastFocus=document.activeElement;sheet.replaceChildren();overlay.hidden=false;header.inert=scroll.inert=dock.inert=true;sheet.setAttribute('aria-label',label);
+    const bar=node('div','sheet-head'),close=button('Закрыть','icon-button tonal',closeSheet);close.append(icon('close'));bar.append(node('h2','',label),close);sheet.append(bar);close.focus({preventScroll:true})
+  }
+  function showRow(r) {showSheet(r[0]);sheet.append(node('p','',r[1]));if(r[4])sheet.append(node('strong','grade'+(r[4]==='4'?' four':''),r[4]))}
+  function openSettings(){showSheet('Настройки');const themes=node('div','segments');['Светлая','Тёмная'].forEach((theme,i)=>{const b=button(null,'',()=>{phone.classList.toggle('dark',Boolean(i));phone.setAttribute('aria-label',theme+' тема');openSettings()});b.textContent=theme;b.setAttribute('aria-pressed',String(i===Number(phone.classList.contains('dark'))));themes.append(b)});sheet.append(themes)}
+  function openSearch(){showSheet('Поиск');const input=node('input');input.type='search';input.placeholder='Предмет или задание';input.setAttribute('aria-label',input.placeholder);const results=node('div','list');sheet.append(input,results);const fill=()=>{results.replaceChildren();const q=input.value.trim().toLocaleLowerCase('ru');if(!q)return;const found=[...days[day].lessons,...days[day].tasks,...days[day].marks].filter(r=>(r[0]+' '+r[1]).toLocaleLowerCase('ru').includes(q));if(found.length)found.forEach(r=>results.append(row(r)));else results.append(node('p','empty','Ничего не найдено'))};input.oninput=fill;input.focus()}
+  function row(r){const b=button(null,'row',()=>showRow(r)),tile=node('span','tile '+r[3]),text=node('span','row-text');tile.append(icon(r[2]));text.append(node('strong','',r[0]),node('small','',r[1]));b.append(tile,text);if(r[4])b.append(node('span','grade'+(r[4]==='4'?' four':''),r[4]));else b.append(icon('chevron','row-arrow'));return b}
+  function list(target,items){if(!items.length){target.append(node('p','empty','Оценок за этот день пока нет'));return}const group=node('div','list');items.forEach(r=>group.append(row(r)));target.append(group)}
+  function section(name,idx,items){const group=node('section','group'),heading=node('div','group-title'),all=button('Все '+name.toLocaleLowerCase('ru'),'link',()=>go(idx));all.append(document.createTextNode('Все'),icon('chevron'));heading.append(node('h2','',name),all);group.append(heading);list(group,items);scroll.append(group)}
+  function hero(data){const b=button(null,'hero',()=>showRow(data.lessons[0])),label=node('span','kicker'),time=node('span','time-line'),bloom=node('span','bloom');label.append(icon('school'),document.createTextNode(data.type));time.append(icon('clock'),document.createTextNode(data.time));bloom.append(icon('flower','shape'),icon(data.glyph,'glyph'));b.append(label,node('h2','',data.subject),time,node('span','room',data.room),bloom);return b}
+  function go(i){tab=i;scroll.scrollTop=0;render()}
+  function render(){title.textContent=tabs[tab][0];scroll.replaceChildren();const data=days[day];navItems.forEach((b,i)=>{if(tab===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});indicator.style.left='calc(4px + (100% - 8px) * '+((tab+.5)/tabs.length)+')';indicator.style.borderRadius=tab%2?'13px 18px':'18px 13px';
+    if(tab!==4){scroll.append(node('p','date',data.date));const segments=node('div','segments');['Сегодня','Завтра'].forEach((s,i)=>{const b=button(null,'',()=>{day=i;render();scroll.querySelectorAll('.segments button')[i]?.focus({preventScroll:true})});if(i===day)b.append(icon('check'));b.append(document.createTextNode(s));b.setAttribute('aria-pressed',String(i===day));segments.append(b)});scroll.append(segments)}
+    if(tab===0){scroll.append(hero(data));section('Задания',2,data.tasks);section('Оценки',3,data.marks)}
+    else if(tab===4){const group=node('div','list');[['Поиск','search',openSearch],['Настройки','settings',openSettings]].forEach(([s,g,fn])=>{const b=button(null,'row',fn);b.append(icon(g),node('strong','row-text',s),icon('chevron','row-arrow'));group.append(b)});scroll.append(group)}
+    else list(scroll,[null,data.lessons,data.tasks,data.marks][tab])
+  }
+  render();
+}
+const requested=new URLSearchParams(location.search).get('theme');
+const dark=requested?requested==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+mount(dark);mount(!dark);
+</script>
+</body>
+</html>

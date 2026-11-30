@@ -8,12 +8,15 @@ internal enum class Words(
     private val es: String,
     private val fr: String
 ) {
+    AboutApp("О приложении", "About the app", "Az alkalmazásról", "Acerca de la aplicación", "À propos de l’application"),
+    AppBuild("Версия %1\$s · Сборка %2\$d", "Version %1\$s · Build %2\$d", "Verzió %1\$s · Build %2\$d", "Versión %1\$s · Compilación %2\$d", "Version %1\$s · Build %2\$d"),
+    ChangeColors("Сменить цвета", "Change colors", "Színek váltása", "Cambiar colores", "Changer les couleurs"),
     ExpressiveCredit("Часть функций перенесена из МЭШ Expressive · ametistik1337",
         "Includes features adapted from MESH Expressive · ametistik1337",
         "Egyes funkciók a MESH Expressive alkalmazásból származnak · ametistik1337",
         "Incluye funciones adaptadas de MESH Expressive · ametistik1337",
         "Certaines fonctions proviennent de MESH Expressive · ametistik1337"),
-    Dashboard("Обзор дневника", "Diary overview", "Naplóáttekintés", "Resumen del diario", "Aperçu du carnet"),
+    Dashboard("Дневник", "Diary", "Napló", "Diario", "Carnet"),
     Offline("Офлайн", "Offline", "Offline", "Sin conexión", "Hors ligne"),
     MarkAlerts("Уведомления об оценках", "Grade notifications", "Értesítések a jegyekről", "Avisos de calificaciones", "Notifications de notes"),
     NewMarks("Изменения в оценках: %d", "Grade changes: %d", "Jegyváltozások: %d", "Cambios en calificaciones: %d", "Notes modifiées : %d"),

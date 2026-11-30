@@ -1,0 +1,286 @@
+package ru.mesh.foss
+
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Before
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import ru.mesh.foss.app.MainActivity
+import ru.mesh.foss.core.DateText
+import ru.mesh.foss.core.MeshCore
+import ru.mesh.foss.core.UiLanguage
+import ru.mesh.foss.core.Words
+import ru.mesh.foss.feature.services.serviceTitles
+
+@RunWith(AndroidJUnit4::class)
+class PhoneDemoTest {
+    private val ui = createAndroidComposeRule<MainActivity>()
+    private val demoSettings = object : ExternalResource() {
+        override fun before() {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            check(context.getSharedPreferences("mesh_settings", Context.MODE_PRIVATE).edit()
+                .putBoolean("auto_check_releases", false).putString("language", "ru").commit())
+        }
+    }
+
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(demoSettings).around(ui)
+    private var screen = "dashboard"
+
+    @Before fun enterDemo() {
+        clickText(Words.PreviewWithoutSignIn.text)
+        destination("dashboard")
+    }
+
+    private fun exists(matcher: SemanticsMatcher) =
+        ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+
+    private fun await(matcher: SemanticsMatcher) {
+        try {
+            ui.waitUntil(timeoutMillis = 15_000) { exists(matcher) }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("On $screen, expected ${matcher.description}", e)
+        }
+    }
+
+    private fun visible(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        await(matcher)
+        val nested = matcher and hasAnyAncestor(hasScrollAction())
+        if (exists(nested)) ui.onAllNodes(nested).onFirst().performScrollTo()
+        return ui.onAllNodes(matcher).onFirst().assertIsDisplayed()
+    }
+
+    private fun clickText(title: String) {
+        visible(hasText(title) and hasClickAction()).performClick()
+    }
+
+    private fun destination(key: String) {
+        screen = key
+        visible(hasTestTag("screen-$key"))
+    }
+
+    private fun open(key: String) {
+        val link = when (key) {
+            "settings" -> hasContentDescription(Words.SettingsAndProfile.text) and hasClickAction()
+            "search" -> hasContentDescription(Words.OlympiadSearch.text) and hasClickAction()
+            else -> hasTestTag("nav-$key")
+        }
+        if (key !in setOf("search", "settings") && !exists(link)) {
+            visible(hasTestTag("nav-more")).performClick()
+        }
+        visible(link).performClick()
+        destination(key)
+    }
+
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        ui.waitForIdle()
+    }
+
+    /** Scroll a lazy body to its data row if it has not yet been composed. */
+    private fun data(text: String, substring: Boolean = false) {
+        val body = hasTestTag("screen-$screen")
+        val item = hasText(text, substring = substring)
+        val row = item and hasAnyAncestor(body)
+        val list = hasAnyAncestor(body) and SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        try {
+            ui.waitUntil(timeoutMillis = 1_500) { exists(row) }
+        } catch (_: ComposeTimeoutException) {
+            if (exists(list)) ui.onAllNodes(list).onFirst().performScrollToNode(item)
+        }
+        visible(row)
+    }
+
+    @Test fun dayCardOpensScheduleForTheChosenDay() {
+        fun checkDay(control: String, day: Words) {
+            visible(hasTestTag("dashboard-day-$control")).performClick()
+            visible(hasTestTag("dashboard-next-lesson")).performClick()
+            destination("schedule")
+            data(day.text)
+            data("Алгебра", substring = true)
+            back()
+            destination("dashboard")
+        }
+        checkDay("next", Words.Tomorrow)
+        checkDay("prev", Words.Today)
+    }
+
+    @Test fun dashboardOpensTheSpecificAssignmentAndGradedSubject() {
+        val homework = "§ 14, № 412–416 письменно"
+        data(homework, substring = true)
+        visible(hasText(homework, substring = true) and hasClickAction()).performClick()
+        destination("homeworks")
+        data(Words.Tomorrow.text)
+        data(homework, substring = true)
+        back()
+        destination("dashboard")
+        data("Проект", substring = true)
+        visible(hasText("Проект", substring = true) and hasClickAction()).performClick()
+        destination("marks")
+        data("Информатика")
+        data(Words.GradeCount.text)
+    }
+
+    @Test fun phoneRetainsNavigationAcrossTwoRotations() {
+        fun rotate(request: Int, orientation: Int) {
+            ui.activityRule.scenario.onActivity { it.requestedOrientation = request }
+            ui.waitUntil(timeoutMillis = 15_000) {
+                ui.activity.resources.configuration.orientation == orientation
+            }
+        }
+        val width = ui.activity.resources.configuration.screenWidthDp
+        assertTrue("Expected a narrow phone, found ${width}dp", width in 320..380)
+        open("schedule")
+        try {
+            rotate(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+            destination("schedule")
+            open("marks")
+        } finally {
+            rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+        }
+        destination("marks")
+        data("Алгебра", substring = true)
+        back()
+        destination("schedule")
+        data("Алгебра", substring = true)
+    }
+
+    @Test fun bottomTabsShowDiaryDataAndBackRestoresEachDestination() {
+        data("Алгебра", substring = true)
+        open("schedule")
+        data("Алгебра", substring = true)
+        open("marks")
+        data("Алгебра", substring = true)
+        open("homeworks")
+        clickText(Words.AllItems.text)
+        data("§ 14, № 412–416 письменно", substring = true)
+        back()
+        destination("marks")
+        back()
+        destination("schedule")
+        data("Алгебра", substring = true)
+        back()
+        destination("dashboard")
+    }
+
+    @Test fun moreScreensReachTheirEndpointOrExplainTheMissingSession() {
+        open("attendance")
+        clickText(Words.MedicalRecords.text)
+        data(Words.Exemption.text, substring = true)
+        open("food")
+        clickText(Words.Buffet.text)
+        data("Яблоко")
+        open("portfolio")
+        data("Демо-школа", substring = true)
+        open("olympiads")
+        data("Демо-олимпиада", substring = true)
+        open("ranking")
+        data("Алгебра", substring = true)
+        open("moskvenok")
+        data(Words.MoskvenokNoSession.text)
+        clickText(Words.Retry.text)
+        data(Words.MoskvenokNoSession.text)
+        back()
+        destination("ranking")
+    }
+
+    @Test fun settingsAndSearchNavigateThroughNormalPhoneControls() {
+        open("settings")
+        data(Words.Language.text)
+        clickText(Words.Application.text)
+        val build = Words.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        data(build)
+        visible(hasText(build) and hasClickAction()).performTouchInput {
+            repeat(7) {
+                click()
+                advanceEventTime(75L)
+            }
+        }
+        clickText(Words.Close.text)
+        data(Words.ExpressiveCredit.text)
+        back()
+        destination("dashboard")
+        open("search")
+        val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("screen-search"))
+        visible(field).performTextInput(Words.Clubs.text)
+        clickText(Words.Clubs.text)
+        destination("services")
+        data("Робототехника")
+        back()
+        destination("search")
+    }
+
+    @Test fun eachSchoolServiceRendersDemoData() {
+        open("services")
+        val services = serviceTitles().toMap()
+        fun section(name: String) = clickText(services.getValue(name))
+        data("4 → 5")
+        section("VACATIONS")
+        // The name is also on the navigation chip, so assert the date range from the loaded vacation.
+        val today = MeshCore.today()
+        val date = DateText.formatDate(MeshCore.addDays(today, 14), UiLanguage.locale)
+        data("$date – ", substring = true)
+        section("HEALTH")
+        data(Words.Exemption.text)
+        section("EXAMS")
+        data("ОГЭ")
+        section("PREP")
+        clickText("Математика")
+        data("Треугольники")
+        clickText(Words.Open.text)
+        data("Площадь треугольника")
+        back()
+        data("Треугольники")
+        section("GRADEBOOK")
+        data("Информатика")
+        section("CARD")
+        data("DEMO")
+        clickText("QR")
+        data(Words.OpenLink.text)
+        section("SKILLS")
+        data("Обсуждаю идеи с командой", substring = true)
+        section("CLUBS")
+        data("Робототехника")
+        clickText(Words.ClubEnrolled.text)
+        data("Ср 16:00")
+        section("GIFTS")
+        data("Звезда")
+        clickText(Words.StarTasks.text)
+        data("Знакомство с библиотекой")
+        clickText(Words.StarReceived.text)
+        data("Комета")
+        clickText(Words.StarClassmates.text)
+        data("Демо-участник")
+        clickText(Words.StarRating.text)
+        data("Демо-участник", substring = true)
+        back()
+        destination("dashboard")
+    }
+
+    @Test fun directoryCanRecoverFromAnUnknownDemoCode() {
+        open("services")
+        clickText(serviceTitles().toMap().getValue("GIFTS"))
+        clickText(Words.StarClassmates.text)
+        clickText(Words.StarCode.text)
+        val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("screen-services"))
+        visible(field).performTextInput("MISSING-CODE")
+        clickText(Words.OlympiadSearch.text)
+        data(Words.Retry.text)
+        visible(field).performTextReplacement("DEMO-FRIEND")
+        clickText(Words.OlympiadSearch.text)
+        data("Демо-участник")
+        ui.onNode(hasText(Words.Retry.text)).assertDoesNotExist()
+    }
+}

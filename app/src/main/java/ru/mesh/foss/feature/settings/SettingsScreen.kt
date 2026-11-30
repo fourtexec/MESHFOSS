@@ -17,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -214,6 +213,8 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         ExpressiveAppearanceSettings()
                     }
                     "app" -> {
+                        AboutApp()
+                        Spacer(Modifier.height(8.dp))
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 ExpressiveSectionHeader(title = Words.Application.text)
@@ -240,14 +241,6 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                 if (markAlerts && !client.previewMode) NotificationSettings(store)
                                 ru.mesh.foss.feature.schedule.SchedulePreferences(prefs)
                                 SyncSettings(prefs)
-                                Text(Words.ExpressiveCredit.text,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.clickable {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,
-                                            Uri.parse("https://github.com/ametistik1337/mesh_expressive"))) }
-                                    }.padding(vertical = 8.dp))
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically

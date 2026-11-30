@@ -62,6 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -1531,7 +1532,7 @@ fun LiquidTabBar(items: List<BarNavItem>, selected: String, onSelect: (String) -
                             .fillMaxHeight()
                             // Без clip: иначе скруглённая «линза» срезает края
                             // длинных подписей («Расписание») на узких экранах.
-                            .clickable(interactionSource = sources[i], indication = null) { onSelect(item.key) }
+                            .testTag("nav-${item.key}").clickable(interactionSource = sources[i], indication = null) { onSelect(item.key) }
                             .padding(horizontal = 1.dp)
                     ) {
                         Icon(item.icon, contentDescription = item.label, tint = ink, modifier = Modifier.size(24.dp))
@@ -1652,7 +1653,7 @@ fun LiquidNavRail(
                         .fillMaxWidth()
                         .height(56.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(fill)
+                        .background(fill).testTag("nav-${item.key}")
                         .clickable { onSelect(item.key) }
                         .padding(horizontal = 2.dp),
                     verticalArrangement = Arrangement.Center,

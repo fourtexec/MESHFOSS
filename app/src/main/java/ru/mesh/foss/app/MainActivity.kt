@@ -52,6 +52,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -628,8 +631,13 @@ fun MainScaffold(
     }
     val topActions: @Composable RowScope.() -> Unit = {
         if (isPreview) {
-            TextButton(onClick = onLogout) {
-                Text("✕ ${Words.PreviewMode.text}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onLogout) {
+                Icon(painterResource(R.drawable.ic_close_preview), "${Words.Exit.text} · ${Words.PreviewMode.text}")
+            }
+        }
+        if (currentTab != "search") {
+            IconButton(onClick = { navigateTo(NavState(tab = "search")) }) {
+                Icon(painterResource(R.drawable.ic_nav_search), Words.OlympiadSearch.text)
             }
         }
         if (currentTab == "marks" && marksSubjectId != null) {
@@ -712,7 +720,7 @@ fun MainScaffold(
                 title = {
                     Text(
                         screenTitle,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (currentTab == "dashboard") MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -789,6 +797,7 @@ fun MainScaffold(
                 },
                 modifier = Modifier.fillMaxSize()
             ) { tab ->
+                Box(Modifier.fillMaxSize().testTag("screen-$tab")) {
                 when (tab) {
                     "dashboard", "search" -> DashboardScreen(client, studentId,
                         open = { navigateTo(NavState(tab = it)) },
@@ -849,6 +858,7 @@ fun MainScaffold(
                     "portfolio" -> PortfolioScreen(client, personId)
                     "food" -> FoodScreen(store, client, personId)
                     "settings" -> SettingsScreen(store, client, profile, onLogout)
+                }
                 }
             }
             if (plainDock) {
@@ -997,6 +1007,7 @@ private fun AppSideNavigation(
     ) {
         items.forEach { item ->
             NavigationRailItem(
+                modifier = Modifier.testTag("nav-${item.key}"),
                 selected = item.key == selected,
                 onClick = { onSelect(item.key) },
                 icon = {
@@ -1030,52 +1041,36 @@ private fun MeshFloatingDock(
     // toShape() is @Composable in material3 — вызываем один раз в теле композабла.
     val selectedShape = MaterialShapes.Cookie9Sided.toShape()
     val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val itemStep = 48.dp + 2.dp
-    val indicatorOffset by animateDpAsState(
-        targetValue = itemStep * selectedIndex,
-        animationSpec = motion.defaultSpatialSpec<Dp>(),
-        label = "dockIndicator"
-    )
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(32.dp),
+        modifier = modifier.widthIn(max = 480.dp).fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = scheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp
     ) {
-        Box(Modifier.padding(8.dp)) {
-            // M3E-индикатор переезжает между вкладками, как в expressive navigation.
-            Box(
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .size(48.dp)
-                    .clip(selectedShape)
-                    .background(scheme.primaryContainer)
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)) {
+            val width = maxWidth / items.size.coerceAtLeast(1)
+            val offset by animateDpAsState(width * selectedIndex, motion.defaultSpatialSpec(), label = "dockIndicator")
+            Box(Modifier.offset(x = offset).width(width).height(32.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 48.dp, height = 32.dp).clip(selectedShape).background(scheme.secondaryContainer))
+            }
+            Row(Modifier.fillMaxWidth()) {
                 items.forEach { (key, label, iconRes) ->
-                    val content by animateColorAsState(
-                        targetValue = if (key == selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        animationSpec = motion.defaultEffectsSpec<Color>(),
-                        label = "dockItemContent"
-                    )
-                    Surface(
-                        onClick = { onSelect(key) },
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color = Color.Transparent,
-                        contentColor = content
+                    val isSelected = key == selected
+                    val ink = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                    Column(
+                        Modifier.weight(1f).testTag("nav-$key").clip(MaterialTheme.shapes.medium)
+                            .semantics { this.selected = isSelected }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(key) }
+                            .heightIn(min = 52.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(iconRes),
-                                contentDescription = label,
-                                modifier = Modifier.size(24.dp)
-                            )
+                        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(iconRes), null, Modifier.size(22.dp), tint = ink)
                         }
+                        Text(label, style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (key == selected) FontWeight.Bold else FontWeight.Medium,
+                            color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1114,7 +1109,7 @@ private fun MoreSheetContent(
                     MoreTabTile(
                         label = NavTabs.label(key),
                         iconRes = NavTabs.icon(key),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).testTag("nav-$key")
                     ) { onOpen(key) }
                 }
                 if (row.size == 1) {

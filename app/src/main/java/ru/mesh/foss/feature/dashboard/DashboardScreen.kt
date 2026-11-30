@@ -1,103 +1,232 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package ru.mesh.foss.feature.dashboard
 
-import ru.mesh.foss.feature.settings.LocalDiaryRefresh
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import ru.mesh.foss.R
 import ru.mesh.foss.app.NavTabs
 import ru.mesh.foss.core.*
 import ru.mesh.foss.data.MeshClient
 import ru.mesh.foss.feature.services.serviceTitles
+import ru.mesh.foss.feature.settings.LocalDiaryRefresh
 import ru.mesh.foss.ui.*
+import ru.mesh.foss.widget.WidgetUpdater
+import java.text.SimpleDateFormat
+import java.util.Calendar
 
-private data class DiaryRow(val title: String, val subtitle: String, val open: () -> Unit)
+private data class DiaryRow(
+    val title: String, val subtitle: String, val badge: String = "",
+    val start: Int? = null, val end: Int? = null, val open: () -> Unit
+)
+private data class DiarySection(val rows: List<DiaryRow>? = null, val error: String? = null)
+
+@Composable
+private fun loadSection(client: MeshClient, student: String?, date: String, refresh: Pair<Int, Int>,
+                        enabled: Boolean, load: () -> List<DiaryRow>): DiarySection {
+    var state by remember(client, student, date, refresh, enabled) { mutableStateOf(DiarySection()) }
+    LaunchedEffect(client, student, date, refresh, enabled) {
+        if (!enabled || student == null) { state = DiarySection(emptyList()); return@LaunchedEffect }
+        state = try { DiarySection(withContext(Dispatchers.IO) { load() }) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { DiarySection(error = MeshCore.describeError(e)) }
+    }
+    return state
+}
 
 @Composable
 internal fun DashboardScreen(client: MeshClient, student: String?, open: (String) -> Unit,
-                            openSchedule: (String) -> Unit, openHomework: (HomeworkTarget) -> Unit, openSubject: (String, String) -> Unit,
-                            openService: (String) -> Unit, search: Boolean) {
-    var today by rememberSaveable { mutableStateOf(MeshCore.today()) }
+                            openSchedule: (String) -> Unit, openHomework: (HomeworkTarget) -> Unit,
+                            openSubject: (String, String) -> Unit, openService: (String) -> Unit, search: Boolean) {
+    var tomorrow by rememberSaveable { mutableStateOf(false) }
+    var now by remember { mutableStateOf(Calendar.getInstance()) }
+    LaunchedEffect(Unit) {
+        while (true) { now = Calendar.getInstance(); delay(60_000L - System.currentTimeMillis() % 60_000L) }
+    }
+    val today = MeshCore.today()
+    val date = if (tomorrow && !search) MeshCore.addDays(today, 1) else today
     var query by rememberSaveable { mutableStateOf("") }
-    var reload by remember { mutableIntStateOf(0) }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            if (search) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                label = { Text(Words.OlympiadSearch.text) }, singleLine = true)
-            else Row {
-                GlassFilterChip(today == MeshCore.today(), { today = MeshCore.today() }, { Text(Words.Today.text) })
-                val tomorrow = MeshCore.addDays(MeshCore.today(), 1)
-                GlassFilterChip(today == tomorrow, { today = tomorrow }, { Text(Words.Tomorrow.text) })
-                TextButton(onClick = { reload++ }) { Text(Words.Refresh.text) }
+    var retry by remember { mutableIntStateOf(0) }
+    val refresh = retry to LocalDiaryRefresh.current
+    val enabled = !search || query.isNotBlank()
+    val schedule = loadSection(client, student, date, refresh, enabled) {
+        val lessons = client.getSchedule(requireNotNull(student), date)
+        (0 until lessons.length()).mapNotNull { lessons.optJSONObject(it) }.map {
+            val begin = it.optString("begin").takeUnless { value -> value == "null" }.orEmpty()
+            val end = it.optString("end").takeUnless { value -> value == "null" }.orEmpty()
+            val times = listOf(begin, end).filter(String::isNotBlank).joinToString("–")
+            val room = it.optString("room").takeUnless { value -> value == "null" }.orEmpty()
+            DiaryRow(it.optString("subject"), listOf(times, room).filter(String::isNotBlank).joinToString(" · "),
+                start = WidgetUpdater.minutesOfDay(begin), end = WidgetUpdater.minutesOfDay(end)) { openSchedule(date) }
+        }.sortedBy { it.start ?: Int.MAX_VALUE }
+    }
+    val homework = loadSection(client, student, date, refresh, enabled) {
+        client.getHomeworks(requireNotNull(student), date, MeshCore.addDays(date, 7))
+            .filter { search || !it.optBoolean("isDone") }.sortedBy { it.optString("dueDate") }.map {
+                val target = HomeworkTarget(it.optString("dueDate"), it.optString("subjectId"),
+                    it.optString("subjectName"), it.optString("description"))
+                DiaryRow(target.subjectName, listOf(target.date, target.text).filter(String::isNotBlank)
+                    .joinToString(" · ")) { openHomework(target) }
             }
-        }
-        if (search) {
-            val tabs = NavTabs.ALL.filter { it != "search" && NavTabs.label(it).contains(query.trim(), true) }
-            items(tabs) { tab -> TextButton(onClick = { open(tab) }) { Text(NavTabs.label(tab)) } }
-            val services = serviceTitles().filter { it.second.contains(query.trim(), true) }
-            items(services) { (id, name) -> TextButton(onClick = { openService(id) }) { Text(name) } }
-        }
-        if (student != null && (!search || query.isNotBlank())) {
-            items(listOf("schedule", "homeworks", "marks"), key = { "section-$it" }) { section ->
-                var rows by remember(student, today, reload) { mutableStateOf<List<DiaryRow>?>(null) }
-                var error by remember(student, today, reload) { mutableStateOf<String?>(null) }
-                LaunchedEffect(client, student, today, reload, LocalDiaryRefresh.current) {
-                    error = null
-                    try {
-                        rows = withContext(Dispatchers.IO) {
-                            when (section) {
-                                "schedule" -> {
-                                    val lessons = client.getSchedule(student, today)
-                                    (0 until lessons.length()).mapNotNull { lessons.optJSONObject(it) }.map {
-                                        DiaryRow(it.optString("subject"),
-                                            listOf(it.optString("begin"), it.optString("room"), it.optString("teacher"))
-                                                .filter(String::isNotBlank).joinToString(" · ")) { openSchedule(today) }
-                                    }
-                                }
-                                "homeworks" -> client.getHomeworks(student, today, MeshCore.addDays(today, 7))
-                                    .filter { search || !it.optBoolean("isDone") }.sortedBy { it.optString("dueDate") }.map {
-                                        val target = HomeworkTarget(it.optString("dueDate"), it.optString("subjectId"),
-                                            it.optString("subjectName"), it.optString("description"))
-                                        DiaryRow(target.subjectName, listOf(target.date, target.text).joinToString(" · ")) { openHomework(target) }
-                                    }
-                                else -> client.getMarks(student, MeshCore.addDays(today, -7), today)
-                                    .sortedByDescending { it.optString("date") }.map {
-                                        val subject = it.optString("subjectName")
-                                        DiaryRow(listOf(it.optString("markText"), subject).joinToString(" · "),
-                                            listOf(it.optString("date"), it.optString("controlForm")).joinToString(" · ")) {
-                                            openSubject(it.optString("subjectId"), subject)
-                                        }
-                                    }
-                            }
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { error = MeshCore.describeError(e) }
+    }
+    val marks = loadSection(client, student, today, refresh, enabled) {
+        client.getMarks(requireNotNull(student), MeshCore.addDays(today, -7), today)
+            .sortedByDescending { it.optString("date") }.map {
+                val subject = it.optString("subjectName")
+                DiaryRow(subject, listOf(it.optString("date"), it.optString("controlForm"))
+                    .filter(String::isNotBlank).joinToString(" · "), badge = it.optString("markText")) {
+                    openSubject(it.optString("subjectId"), subject)
                 }
-                val visible = rows.orEmpty().filter { !search || (it.title + " " + it.subtitle).contains(query.trim(), true) }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(NavTabs.label(section), style = MaterialTheme.typography.titleMedium)
-                    if (error != null) TextButton(onClick = { reload++ }) { Text("${error.orEmpty()} · ${Words.Retry.text}") }
-                    else if (rows == null) LinearProgressIndicator()
-                    else if (visible.isEmpty()) Text(Words.NoData.text)
-                    for (row in if (search) visible else visible.take(8)) {
-                        GlassCard(Modifier.fillMaxWidth().clickable(onClick = row.open)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(row.title, style = MaterialTheme.typography.titleSmall)
-                                Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
+            }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
+        top = 6.dp, bottom = LocalLiquidBottomPadding.current + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (search) {
+            item {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+                    label = { Text(Words.OlympiadSearch.text) }, singleLine = true,
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_nav_search), null) })
+            }
+            items(NavTabs.ALL.filter { it != "search" && NavTabs.label(it).contains(query.trim(), true) }) { tab ->
+                DiaryListRow(tab, DiaryRow(NavTabs.label(tab), "") { open(tab) }, 0, 1)
+            }
+            items(serviceTitles().filter { query.isNotBlank() && it.second.contains(query.trim(), true) }) { (id, name) ->
+                DiaryListRow("services", DiaryRow(name, "") { openService(id) }, 0, 1)
+            }
+        } else {
+            item {
+                val locale = UiLanguage.locale
+                val dateLabel = remember(date, locale) { SimpleDateFormat("EEEE, d MMMM", locale)
+                    .format(MeshCore.parseIso(date).time).replaceFirstChar { it.titlecase(locale) } }
+                Text(dateLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(Words.Today, Words.Tomorrow).forEachIndexed { index, word ->
+                        val second = index == 1
+                        val isSelected = tomorrow == second
+                        val rounded = if (isSelected) 24.dp else 6.dp
+                        val shape = if (second) RoundedCornerShape(rounded, 24.dp, 24.dp, rounded)
+                            else RoundedCornerShape(24.dp, rounded, rounded, 24.dp)
+                        Surface(onClick = { tomorrow = second }, shape = shape,
+                            modifier = Modifier.testTag(if (second) "dashboard-day-next" else "dashboard-day-prev").heightIn(min = 48.dp).semantics { selected = isSelected },
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) {
+                            Row(Modifier.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (isSelected) {
+                                    Icon(painterResource(R.drawable.ic_nav_marks), null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(word.text, style = MaterialTheme.typography.labelLarge, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
                             }
                         }
+                        Spacer(Modifier.width(2.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { retry++ }) { Icon(painterResource(R.drawable.ic_refresh), Words.Refresh.text) }
+                }
+            }
+            item {
+                val minutes = if (tomorrow) -1 else now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+                val lessons = schedule.rows.orEmpty()
+                val current = lessons.firstOrNull { it.start != null && it.end != null && minutes >= it.start && minutes < it.end }
+                val lesson = current ?: lessons.firstOrNull { it.start != null && it.start > minutes }
+                val label = when {
+                    lesson == null -> Words.ScheduleTab
+                    current == null -> Words.WidgetNextLesson
+                    else -> Words.WidgetAtLesson
+                }
+                val title = lesson?.title ?: if (lessons.isEmpty()) Words.NoLessons.text else Words.WidgetLessonsOver.text
+                val shape = MaterialTheme.shapes.extraLargeIncreased
+                val colors = MaterialTheme.colorScheme
+                GlassCard(Modifier.fillMaxWidth().clip(shape).testTag("dashboard-next-lesson")
+                    .clickable(role = Role.Button) { if (schedule.error != null) retry++ else openSchedule(date) },
+                    shape = shape, tint = colors.primaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            val ink = if (LocalDesign.current == Design.LIQUID) colors.onSurface else colors.onPrimaryContainer
+                            Text(label.text, style = MaterialTheme.typography.labelLarge, color = ink)
+                            when {
+                                schedule.error != null -> Text(schedule.error + " · " + Words.Retry.text, color = ink)
+                                schedule.rows == null -> LoadingIndicator()
+                                else -> {
+                                    Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = ink)
+                                    if (!lesson?.subtitle.isNullOrBlank()) Text(lesson!!.subtitle, style = MaterialTheme.typography.bodyMedium, color = ink)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        ShapedPainterIcon(R.drawable.ic_nav_schedule, colors.primary, colors.onPrimary,
+                            size = 68.dp, polygon = MaterialShapes.Flower)
                     }
                 }
+            }
+        }
+        if (enabled) for ((key, state) in listOf("schedule" to schedule, "homeworks" to homework, "marks" to marks)) {
+            if (!search && key == "schedule") continue
+            val rows = state.rows.orEmpty().filter {
+                !search || (it.title + " " + it.subtitle + " " + it.badge).contains(query.trim(), true)
+            }.let { if (search) it else it.take(3) }
+            if (search && state.rows != null && rows.isEmpty()) continue
+            item(key = "header-$key") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(NavTabs.label(key), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { open(key) }) { Text(Words.AllItems.text) }
+                }
+                when {
+                    state.error != null -> TextButton(onClick = { retry++ }) { Text(state.error + " · " + Words.Retry.text) }
+                    state.rows == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    rows.isEmpty() -> Text(Words.NoData.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(rows.size) { i -> DiaryListRow(key, rows[i], i, rows.size) }
+        }
+    }
+}
+
+@Composable
+private fun DiaryListRow(key: String, row: DiaryRow, index: Int, count: Int) {
+    val colors = MaterialTheme.colorScheme
+    val first = if (index == 0) 24.dp else 8.dp
+    val last = if (index == count - 1) 24.dp else 8.dp
+    val shape = RoundedCornerShape(first, first, last, last)
+    GlassCard(Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = row.open),
+        shape = shape, tint = colors.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (row.badge.isNotBlank()) {
+                Box(Modifier.size(44.dp).clip(shapeForSeed(row.title).toShape()).background(colors.tertiaryContainer),
+                    contentAlignment = Alignment.Center) {
+                    Text(row.badge, color = colors.onTertiaryContainer, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            } else ShapedPainterIcon(NavTabs.icon(key), colors.secondaryContainer, colors.onSecondaryContainer,
+                size = 42.dp, polygon = shapeForSeed(row.title))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (row.subtitle.isNotBlank()) Text(row.subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }

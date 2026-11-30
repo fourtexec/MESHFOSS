@@ -48,6 +48,14 @@ class CookieRefreshTest {
         assertNull(CookieRefresh.oauthUrlFromHtml("<html><body><form id=\"login\"></form></body></html>"))
     }
 
+    @Test fun sessionRequestsRequireAnOfficialHttpsOrigin() {
+        val safe = ru.mesh.foss.core.SchoolSignInUrl
+        assertTrue(safe.host("https://login.mos.ru/sps/") == "login.mos.ru")
+        listOf("http://school.mos.ru", "https://school.mos.ru.example.org",
+            "https://school.mos.ru:444", "https://name@school.mos.ru").forEach { assertNull(safe.host(it)) }
+        assertFalse(CookieRefresh.isCallbackUrl("https://example.org/v3/auth/sudir/callback?code=example"))
+    }
+
     @Test
     fun callbackUrlRecognized() {
         assertTrue(

@@ -18,6 +18,7 @@ on:
       - 'gradlew'
       - 'gradlew.bat'
       - '.github/workflows/prerelease.yml'
+      - '.github/workflows/android-emulator.yml'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,13 @@ env:
   BUILD_TOOLS_VERSION: '37.0.0'
 
 jobs:
+  emulator:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-emulator.yml
+
   build:
+    needs: emulator
     name: Build and publish pre-release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45

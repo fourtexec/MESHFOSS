@@ -23,8 +23,8 @@ object NavTabs {
         "ranking", "marks", "homeworks", "schedule",
         "attendance", "moskvenok", "olympiads", "portfolio", "food", "dashboard", "search", "services", "settings"
     )
-    val DEFAULT_BOTTOM = listOf("ranking", "marks", "homeworks", "schedule")
-    val DEFAULT_MORE = listOf("attendance", "moskvenok", "olympiads", "portfolio", "food", "dashboard", "search", "services", "settings")
+    val DEFAULT_BOTTOM = listOf("dashboard", "schedule", "homeworks", "marks")
+    val DEFAULT_MORE = listOf("services", "ranking", "attendance", "food", "moskvenok", "olympiads", "portfolio", "search", "settings")
 
     fun label(key: String): String = when (key) {
         "dashboard" -> Words.Dashboard.text
@@ -44,6 +44,8 @@ object NavTabs {
     }
 
     fun icon(key: String): Int = when (key) {
+        "dashboard" -> R.drawable.ic_nav_diary
+        "search" -> R.drawable.ic_nav_search
         "ranking" -> R.drawable.ic_nav_ranking
         "marks" -> R.drawable.ic_nav_marks
         "homeworks" -> R.drawable.ic_nav_homeworks
