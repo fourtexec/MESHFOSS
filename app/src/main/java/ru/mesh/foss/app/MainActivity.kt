@@ -783,35 +783,25 @@ fun MainScaffold(
                         onSelect = ::onBottomSelect
                     )
                 } else {
-                    // Owenclave-style floating dock: отрыв от краёв, большая
-                    // скруглённая капсула, мягкая тень. Только M3E (PLAIN).
-                    Surface(
+                    // Owenclave-style floating dock: компактный «остров» по центру,
+                    // а не растянутый ShortNavigationBar. Оригинал:
+                    // UnifiedBottomBar — Surface(32dp, surfaceContainerHigh,
+                    // tonalElevation 6, shadowElevation 8), padding 16/24 +
+                    // navigationBarsPadding, внутренние item'ы 48dp с Cookie9Sided
+                    // для выбранного раздела.
+                    Box(
                         modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 8.dp, bottom = 24.dp)
                             .navigationBarsPadding(),
-                        shape = RoundedCornerShape(32.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 10.dp
+                        contentAlignment = Alignment.Center
                     ) {
-                        ShortNavigationBar(
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            containerColor = Color.Transparent
-                        ) {
-                            navItems.forEach { (key, label, iconRes) ->
-                                ShortNavigationBarItem(
-                                    selected = bottomSelected == key,
-                                    onClick = { onBottomSelect(key) },
-                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(iconRes),
-                                            contentDescription = label
-                                        )
-                                    }
-                                )
-                            }
-                        }
+                        MeshFloatingDock(
+                            items = navItems,
+                            selected = bottomSelected,
+                            onSelect = ::onBottomSelect
+                        )
                     }
                 }
             }
@@ -1167,6 +1157,59 @@ private fun AppSideNavigation(
                 },
                 alwaysShowLabel = true
             )
+        }
+    }
+}
+
+@Composable
+private fun MeshFloatingDock(
+    items: List<Triple<String, String, Int>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    // toShape() is @Composable in material3 — вызываем один раз в теле композабла.
+    val selectedShape = MaterialShapes.Cookie9Sided.toShape()
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = scheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (key, label, iconRes) ->
+                val isSelected = key == selected
+                val container by animateColorAsState(
+                    targetValue = if (isSelected) scheme.primaryContainer else Color.Transparent,
+                    animationSpec = motion.defaultEffectsSpec<Color>(),
+                    label = "dockItemContainer"
+                )
+                val content by animateColorAsState(
+                    targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    animationSpec = motion.defaultEffectsSpec<Color>(),
+                    label = "dockItemContent"
+                )
+                Surface(
+                    onClick = { onSelect(key) },
+                    modifier = Modifier.size(48.dp),
+                    shape = if (isSelected) selectedShape else RoundedCornerShape(24.dp),
+                    color = container,
+                    contentColor = content
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = label,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
