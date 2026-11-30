@@ -102,6 +102,13 @@ internal enum class Words(
         "Grafito",
         "Graphite"
     ),
+    Amoled(
+        "AMOLED (чёрно-синяя)",
+        "AMOLED (black-blue)",
+        "AMOLED (fekete-kék)",
+        "AMOLED (negro azul)",
+        "AMOLED (noir bleu)"
+    ),
     UpToDate(
         "Обновлений нет",
         "Up to date",

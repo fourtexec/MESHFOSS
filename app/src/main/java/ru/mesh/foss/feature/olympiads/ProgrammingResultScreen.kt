@@ -9,11 +9,13 @@ import ru.mesh.foss.R
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.feature.cdz.CdzHtmlContent
 import ru.mesh.foss.ui.GlassCard
+import ru.mesh.foss.ui.LocalLiquidBottomPadding
 
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +54,12 @@ fun ProgrammingResultContent(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = 16.dp,
+            end = 16.dp,
+            bottom = 16.dp + LocalLiquidBottomPadding.current
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { ProgrammingSummary(data) }

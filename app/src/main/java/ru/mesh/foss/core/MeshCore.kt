@@ -1097,6 +1097,39 @@ object MeshCore {
                     item.opt("homework_entry_id"), item.opt("homework_id")
                 )
             )
+            // Логика статуса пропуска повторяет веб-дневник МЭШ:
+            // health_status + absence_reason_id задают причину, а
+            // nonattendance_reason_id = 6/8 — заявление/без уведомления.
+            val isMissed = asBool(
+                firstDefined(
+                    lessonObj?.opt("is_missed_lesson"), item.opt("is_missed_lesson"),
+                    lessonObj?.opt("is_missed"), item.opt("is_missed")
+                )
+            )
+            val absenceReasonId = asNullableInt(
+                firstDefined(
+                    lessonObj?.opt("absence_reason_id"), item.opt("absence_reason_id")
+                )
+            )?.takeIf { it != 0 }
+            val nonattendanceReasonId = asNullableInt(
+                firstDefined(
+                    lessonObj?.opt("nonattendance_reason_id"), item.opt("nonattendance_reason_id")
+                )
+            )
+            val healthStatus = asString(
+                firstDefined(
+                    lessonObj?.opt("health_status"), item.opt("health_status")
+                )
+            ).lowercase(Locale.US).replace("_", "")
+            val attendanceTone = when {
+                !isMissed -> ""
+                healthStatus == "exempt" && absenceReasonId != null -> "neutral"
+                healthStatus == "sick" && absenceReasonId != null -> "cyan"
+                healthStatus == "sickwithinfection" && absenceReasonId != null -> "cyan"
+                nonattendanceReasonId == 6 -> "neutral"
+                nonattendanceReasonId == null || nonattendanceReasonId == 8 -> "red"
+                else -> "neutral"
+            }
             val number = asNullableInt(
                 firstDefined(
                     item.opt("lesson_number"), item.opt("number"),
@@ -1118,6 +1151,8 @@ object MeshCore {
                     .put("homeworkId", homeworkId)
                     .put("mark", asNullableDouble(mark) ?: JSONObject.NULL)
                     .put("marks", normalizedMarks)
+                    .put("attendance", if (isMissed) "Н" else "")
+                    .put("attendanceTone", attendanceTone)
                     .put("isCancelled", asBool(firstDefined(lessonObj?.opt("is_cancelled"), item.opt("is_cancel"), item.opt("isCancelled"))))
             )
         }

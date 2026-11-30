@@ -35,4 +35,10 @@ class UiLanguageTest {
         assertFalse(AppTheme.validCustom("67E8F9,071923,102A3A,FFFFFF"))
         assertFalse(AppTheme.validCustom("invalid"))
     }
+
+    @Test
+    fun amoledThemeIsAvailableAndNamed() {
+        assertTrue(AppTheme.ids.contains("amoled"))
+        assertTrue(AppTheme.label("amoled").contains("AMOLED"))
+    }
 }

@@ -318,6 +318,47 @@ class MeshCoreTest {
     }
 
     @Test
+    fun `расписание различает причины пропуска как веб-дневник МЭШ`() {
+        val lessons = MeshCore.normalizeSchedule(
+            JSONObject(
+                """{"activities": [
+                  {"type": "LESSON", "begin_time": "09:00", "end_time": "09:40",
+                   "subject_name": "Литература", "is_missed_lesson": true,
+                   "absence_reason_id": 2},
+                  {"type": "LESSON", "begin_time": "09:50", "end_time": "10:30",
+                   "lesson": {"subject_name": "Химия", "is_missed_lesson": true,
+                              "absence_reason_id": 2, "health_status": "SICK"}},
+                  {"type": "LESSON", "begin_time": "10:45", "end_time": "11:25",
+                   "lesson": {"subject_name": "Физика", "is_missed_lesson": true,
+                              "absence_reason_id": 2, "health_status": "EXEMPT"}},
+                  {"type": "LESSON", "begin_time": "11:40", "end_time": "12:20",
+                   "lesson": {"subject_name": "История", "is_missed_lesson": true,
+                              "nonattendance_reason_id": 6}},
+                  {"type": "LESSON", "begin_time": "12:40", "end_time": "13:20",
+                   "lesson": {"subject_name": "Биология", "is_missed_lesson": true,
+                              "nonattendance_reason_id": 8}},
+                  {"type": "LESSON", "begin_time": "13:40", "end_time": "14:20",
+                   "lesson": {"subject_name": "География", "is_missed_lesson": true,
+                              "nonattendance_reason_id": 99}},
+                  {"type": "LESSON", "begin_time": "14:40", "end_time": "15:20",
+                   "lesson": {"subject_name": "Музыка", "is_missed_lesson": false,
+                              "absence_reason_id": 2}}
+                ]}"""
+            ),
+            "2026-11-24"
+        )
+        assertEquals(7, lessons.length())
+        assertEquals("Н", lessons.getJSONObject(0).getString("attendance"))
+        assertEquals("red", lessons.getJSONObject(0).getString("attendanceTone"))
+        assertEquals("cyan", lessons.getJSONObject(1).getString("attendanceTone"))
+        assertEquals("neutral", lessons.getJSONObject(2).getString("attendanceTone"))
+        assertEquals("neutral", lessons.getJSONObject(3).getString("attendanceTone"))
+        assertEquals("red", lessons.getJSONObject(4).getString("attendanceTone"))
+        assertEquals("neutral", lessons.getJSONObject(5).getString("attendanceTone"))
+        assertEquals("", lessons.getJSONObject(6).getString("attendance"))
+    }
+
+    @Test
     fun `цвета и места считаются по правилам интерфейса`() {
         assertEquals("green", MeshCore.gradeColor(4.6))
         assertEquals("yellow", MeshCore.gradeColor(4.4))

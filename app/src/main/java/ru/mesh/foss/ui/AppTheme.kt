@@ -22,7 +22,7 @@ object AppTheme {
     const val DEFAULT_ID = "midnight"
 
     /** Порядок вариантов в списке настроек. */
-    val ids = listOf("midnight", "nebula", "ocean", "forest", "sunset", "light", "lavender", "amber", "glacier", "sakura", "graphite", "dynamic", "custom")
+    val ids = listOf("midnight", "nebula", "ocean", "forest", "sunset", "light", "lavender", "amber", "glacier", "sakura", "graphite", "amoled", "dynamic", "custom")
 
     /** Соответствие «встроенный id → тройка цветов (акцент, фон, поверхность)». */
     private val palettes = mapOf(
@@ -37,6 +37,8 @@ object AppTheme {
         "glacier" to Triple(0xFF005F80, 0xFFE7F8FF, 0xFFF8FCFF),
         "sakura" to Triple(0xFF993853, 0xFFFCEEF4, 0xFFFFF8FB),
         "graphite" to Triple(0xFFD1D5DB, 0xFF141517, 0xFF2B2D31),
+        // Чёрно-синий AMOLED: пиксели фона выключены, акценты — синие.
+        "amoled" to Triple(0xFF8AB4FF, 0xFF000000, 0xFF000000),
         "light" to Triple(0xFF2563EB, 0xFFF5F7FB, 0xFFFFFFFF)
     )
 
@@ -50,6 +52,46 @@ object AppTheme {
         val primary = Color(palette.first)
         val background = Color(palette.second)
         val surface = Color(palette.third)
+        if (id == "amoled") {
+            // Тема всегда тёмная: фон и основные поверхности — чистый чёрный.
+            // Контейнеры остаются почти чёрными с холодным синим подтоном,
+            // чтобы карточки и док читались без серой «AMOLED-дымки».
+            return darkColorScheme(
+                primary = primary,
+                onPrimary = Color(0xFF001A41),
+                primaryContainer = Color(0xFF16305B),
+                onPrimaryContainer = Color(0xFFD9E5FF),
+                secondary = Color(0xFF9EC1FF),
+                onSecondary = Color(0xFF001A41),
+                secondaryContainer = Color(0xFF10233F),
+                onSecondaryContainer = Color(0xFFD9E5FF),
+                tertiary = Color(0xFF67E8F9),
+                onTertiary = Color(0xFF00363D),
+                tertiaryContainer = Color(0xFF0B3A42),
+                onTertiaryContainer = Color(0xFFB8F4FF),
+                error = Color(0xFFFFB4AB),
+                onError = Color(0xFF690005),
+                errorContainer = Color(0xFF93000A),
+                onErrorContainer = Color(0xFFFFDAD6),
+                background = Color.Black,
+                onBackground = Color(0xFFE6EDF8),
+                surface = Color.Black,
+                onSurface = Color(0xFFE6EDF8),
+                surfaceVariant = Color(0xFF121C2B),
+                onSurfaceVariant = Color(0xFFA9B7CC),
+                outline = Color(0xFF3A4A66),
+                outlineVariant = Color(0xFF1B293D),
+                surfaceTint = primary,
+                inverseSurface = Color(0xFFE6EDF8),
+                inverseOnSurface = Color(0xFF0B1220),
+                inversePrimary = Color(0xFF2456A6),
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(0xFF050A12),
+                surfaceContainer = Color(0xFF070D18),
+                surfaceContainerHigh = Color(0xFF0B1526),
+                surfaceContainerHighest = Color(0xFF101D33),
+            )
+        }
         if (id == "nebula") {
             return darkColorScheme(
                 primary = primary,
@@ -105,6 +147,7 @@ object AppTheme {
         "glacier" -> Words.Glacier.text
         "sakura" -> Words.CherryBlossom.text
         "graphite" -> Words.Graphite.text
+        "amoled" -> Words.Amoled.text
         "light" -> Words.Light.text
         "dynamic" -> Words.SystemColours.text
         "custom" -> customName.ifBlank { Words.MyTheme.text }

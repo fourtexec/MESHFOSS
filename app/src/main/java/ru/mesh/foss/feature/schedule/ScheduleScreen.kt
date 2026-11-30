@@ -216,21 +216,31 @@ fun ScheduleScreen(
                                 }
                             }
                             val marks = lesson.optJSONArray("marks")
-                            if (marks != null && marks.length() > 0) {
+                            val attendance = lesson.optString("attendance")
+                            val attendanceTone = lesson.optString("attendanceTone")
+                            if (attendance.isNotBlank() || (marks != null && marks.length() > 0)) {
                                 Spacer(Modifier.width(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (i in 0 until marks.length()) {
-                                        val m = marks.optJSONObject(i) ?: continue
-                                        val v = m.nullableDouble("value")
-                                        val mt = m.optString("markText").takeIf { it.isNotBlank() } ?: formatMark(v)
-                                        val w = m.nullableDouble("weight") ?: 1.0
-                                        Box(
-                                            modifier = Modifier.clickable {
-                                                val id = m.optString("id")
-                                                if (id.isNotBlank()) selectedMarkId = id
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (attendance.isNotBlank()) {
+                                        AttendanceBadge(attendance, attendanceTone)
+                                    }
+                                    if (marks != null) {
+                                        for (i in 0 until marks.length()) {
+                                            val m = marks.optJSONObject(i) ?: continue
+                                            val v = m.nullableDouble("value")
+                                            val mt = m.optString("markText").takeIf { it.isNotBlank() } ?: formatMark(v)
+                                            val w = m.nullableDouble("weight") ?: 1.0
+                                            Box(
+                                                modifier = Modifier.clickable {
+                                                    val id = m.optString("id")
+                                                    if (id.isNotBlank()) selectedMarkId = id
+                                                }
+                                            ) {
+                                                WeightedGradeBadge(mt, v, w)
                                             }
-                                        ) {
-                                            WeightedGradeBadge(mt, v, w)
                                         }
                                     }
                                 }
@@ -250,6 +260,28 @@ fun ScheduleScreen(
             client = client,
             store = store,
             onDismiss = { selectedMarkId = null }
+        )
+    }
+}
+
+@Composable
+private fun AttendanceBadge(text: String, tone: String) {
+    val liquid = LocalDesign.current == Design.LIQUID
+    val color = when (tone) {
+        "red" -> MaterialTheme.colorScheme.error
+        "cyan" -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (liquid) Color.Transparent else color.copy(alpha = 0.14f)
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            color = color,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleSmall
         )
     }
 }

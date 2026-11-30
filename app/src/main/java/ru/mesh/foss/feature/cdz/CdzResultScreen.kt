@@ -15,6 +15,7 @@ import ru.mesh.foss.ui.GlassCard
 import ru.mesh.foss.ui.ExpressiveLoading
 import ru.mesh.foss.ui.LiquidTopBar
 import ru.mesh.foss.ui.LocalDesign
+import ru.mesh.foss.ui.LocalLiquidBottomPadding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -22,6 +23,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -195,7 +197,12 @@ private fun ResultContent(
     val contexts = remember(summary) { parseContextInfo(summary) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = 16.dp,
+            end = 16.dp,
+            bottom = 16.dp + LocalLiquidBottomPadding.current
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { ResultSummary(summary) }
