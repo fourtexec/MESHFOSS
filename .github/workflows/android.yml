@@ -186,7 +186,8 @@ jobs:
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/mesh-signature.txt"
-          signer="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/mesh-signature.txt")"
+          # Build Tools 37 uses "V2 Signer:"; older versions use "Signer #1".
+          signer="$(awk '/^(V[0-9.]+ Signer:|Signer #[0-9]+) certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/mesh-signature.txt" | sort -u)"
           if [[ "$signer" != "$RELEASE_CERT_SHA256" ]]; then
             echo "::error::Сертификат APK отличается от опубликованной версии MESHFOSS"
             exit 1
