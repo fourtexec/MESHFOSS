@@ -7,13 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -28,11 +25,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
 private val segmentGap = 2.dp
+private val horizontalInset = 10.dp
+private val verticalInset = 8.dp
 
 private fun segmentShape(index: Int, lastIndex: Int): RoundedCornerShape {
     val outside = CornerSize(50)
@@ -55,6 +57,9 @@ fun <T> ConnectedSelector(
     if (options.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     val liquid = LocalDesign.current == Design.LIQUID
+    val labels = options.map(label)
+    val labelStyle = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)
+    val textMeasurer = rememberTextMeasurer()
     Box(modifier.fillMaxWidth()) {
         if (liquid) {
             BoxWithConstraints(Modifier.matchParentSize()) {
@@ -86,7 +91,24 @@ fun <T> ConnectedSelector(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
+            modifier = Modifier.fillMaxWidth().selectableGroup().layout { measurable, constraints ->
+                // Weighted slots can differ by one pixel. Measure at the narrowest actual width
+                // so a wrapped line in either slot always contributes its full height.
+                val labelConstraints = if (constraints.hasBoundedWidth) {
+                    val gaps = segmentGap.roundToPx() * options.lastIndex
+                    val slotWidth = (constraints.maxWidth - gaps) / options.size
+                    Constraints.fixedWidth((slotWidth - 2 * horizontalInset.roundToPx()).coerceAtLeast(0))
+                } else {
+                    Constraints()
+                }
+                val textHeight = labels.maxOf { text ->
+                    textMeasurer.measure(text, style = labelStyle, constraints = labelConstraints).size.height
+                }
+                val height = maxOf(48.dp.roundToPx(), textHeight + 2 * verticalInset.roundToPx())
+                    .coerceIn(constraints.minHeight, constraints.maxHeight)
+                val row = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                layout(row.width, row.height) { row.placeRelative(0, 0) }
+            },
             horizontalArrangement = Arrangement.spacedBy(segmentGap),
         ) {
             options.forEachIndexed { index, option ->
@@ -105,13 +127,18 @@ fun <T> ConnectedSelector(
                     Modifier.background(background)
                 }
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                         .then(itemModifier(option)).clip(shape).then(surface)
                         .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(option) })
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = horizontalInset, vertical = verticalInset),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label(option), color = foreground, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    Text(
+                        text = labels[index],
+                        modifier = Modifier.fillMaxWidth(),
+                        color = foreground,
+                        style = labelStyle,
+                    )
                 }
             }
         }

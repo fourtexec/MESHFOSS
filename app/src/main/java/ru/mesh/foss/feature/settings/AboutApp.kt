@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,7 +84,7 @@ private fun VersionArtwork(close: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pigments = listOf(colors.primary, colors.tertiary, colors.secondary)
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(colors.surfaceContainerLowest), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().testTag("build-artwork").background(colors.surfaceContainerLowest), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()
                 .semantics { contentDescription = "MESHFOSS" }
                 .clickable(role = Role.Button, onClickLabel = Words.ChangeColors.text) { position++ }) {

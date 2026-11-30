@@ -32,7 +32,10 @@ internal fun ComposeContentTestRule.assertConnectedControls(
             val layouts = mutableListOf<TextLayoutResult>()
             text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
             val layout = layouts.single()
-            assertTrue("$tag truncates its label", !layout.hasVisualOverflow && layout.lineCount > 0)
+            assertTrue("$tag truncates its label: box=$box, text=$origin, measured=${layout.size}, " +
+                "paragraphHeight=${layout.multiParagraph.height}, widthOverflow=${layout.didOverflowWidth}, " +
+                "heightOverflow=${layout.didOverflowHeight}, lines=${layout.lineCount}",
+                !layout.hasVisualOverflow && layout.lineCount > 0)
             if (expectMultiline) assertTrue("$tag did not wrap at double font scale", layout.lineCount > 1)
             for (line in 0 until layout.lineCount) {
                 val left = origin.left + layout.getLineLeft(line)

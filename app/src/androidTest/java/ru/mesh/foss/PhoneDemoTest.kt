@@ -232,16 +232,19 @@ class PhoneDemoTest {
         data(build)
         visible(hasText(build) and hasClickAction()).performTouchInput {
             repeat(7) {
-                click()
-                advanceEventTime(75L)
+                down(center)
+                advanceEventTime(65L)
+                up()
+                advanceEventTime(90L)
             }
         }
-        val dialog = isDialog()
-        visible(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(dialog))
+        val panelRoot = hasTestTag("build-artwork")
+        visible(panelRoot)
+        visible(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(panelRoot))
         val change = SemanticsMatcher("colour action") {
             SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == Words.ChangeColors.text
         }
-        val panel = visible(change and hasAnyAncestor(dialog))
+        val panel = visible(change and hasAnyAncestor(panelRoot))
         fun colours() = panel.captureToImage().toPixelMap().let { pixels ->
             (2..6).flatMap { x -> (2..6).map { y -> pixels[pixels.width * x / 8, pixels.height * y / 8] } }
         }
@@ -250,7 +253,7 @@ class PhoneDemoTest {
         ui.waitForIdle()
         if (initial != null) assertTrue("The display should respond to a tap", colours() != initial)
         clickText(Words.Close.text)
-        ui.onNode(dialog).assertDoesNotExist()
+        ui.onNode(panelRoot).assertDoesNotExist()
         data(build)
         data(Words.ExpressiveCredit.text)
         back()
