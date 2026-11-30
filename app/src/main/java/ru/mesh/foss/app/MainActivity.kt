@@ -43,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.Modifier
@@ -777,6 +778,7 @@ fun MainScaffold(
             val tabOrder = navLayout.bottom + "more"
             fun tabIndex(key: String): Int =
                 tabOrder.indexOf(key).let { if (it >= 0) it else Int.MAX_VALUE }
+            val diaryState = key(store, studentId, isPreview) { rememberSaveableStateHolder() }
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
@@ -800,12 +802,14 @@ fun MainScaffold(
             ) { tab ->
                 Box(Modifier.fillMaxSize().testTag("screen-$tab")) {
                 when (tab) {
-                    "dashboard", "search" -> DashboardScreen(client, studentId,
+                    "dashboard", "search" -> diaryState.SaveableStateProvider(tab) {
+                        DashboardScreen(client, studentId,
                         open = { navigateTo(NavState(tab = it)) },
                         openSchedule = { navigateTo(NavState(tab = "schedule", scheduleDate = it)) },
                         openHomework = { navigateTo(NavState(tab = "homeworks", target = it)) },
                         openSubject = { id, name -> navigateTo(NavState(tab = "marks", marksSubjectId = id, marksSubjectName = name)) },
                         openService = { navigateTo(NavState(tab = "services", service = it)) }, search = tab == "search")
+                    }
                     "ranking" -> RankingScreen(
                         store,
                         client,

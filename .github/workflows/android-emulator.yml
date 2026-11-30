@@ -22,6 +22,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Make room for the Android system image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/local/share/boost
+          df -h "$ANDROID_HOME"
+
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-37.1 build-tools;36.0.0 build-tools;37.0.0'
@@ -37,11 +42,40 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Restore the AOSP system image
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-35/default/x86_64
+          key: android-system-image-api35-aosp-x86_64-v1
+
+      - name: Install the AOSP system image
+        run: |
+          set -eu
+          image="$ANDROID_HOME/system-images/android-35/default/x86_64"
+          for attempt in 1 2 3; do
+            if sdkmanager --install 'system-images;android-35;default;x86_64' &&
+                test -s "$image/system.img" && test -s "$image/package.xml"; then
+              exit 0
+            fi
+            df -h "$ANDROID_HOME"
+            rm -rf "$image" "$ANDROID_HOME"/.temp/PackageOperation*
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          exit 1
+
+      - name: Cache the installed AOSP system image
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-35/default/x86_64
+          key: android-system-image-api35-aosp-x86_64-v1
+
       - name: Exercise phone navigation with the offline demo
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
           cores: 2
