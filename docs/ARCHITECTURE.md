@@ -21,11 +21,9 @@ redirect/cookie/OAuth, streaming/Range и скачивания файлов; `Ht
 ru.mesh.foss
 ├── app          MainActivity, Application, WorkManager-воркер
 ├── core         Words, UiLanguage, MeshCore (чистые правила и разбор МЭШ)
-│   └── analytics  события, санитайзер, JSON Lines, время
 ├── data         Retrofit-клиент, сессия, cookie, обновления, Москвёнок
 │   ├── api      явный контракт REST API (MeshApiService)
-│   ├── model    DTO для Gson (посещаемость, проходы)
-│   └── analytics Retrofit-транспорт, UUID установки, очередь, состояние
+│   └── model    DTO для Gson (посещаемость, проходы)
 ├── ui           тема, Liquid Glass / Haze, общие карточки и контролы
 ├── feature
 │   ├── login      QR-вход, явный экспериментальный WebView-вход
@@ -77,8 +75,7 @@ core       ──►  (ничего из перечисленного)
 Единый журнал приложения разделён на три части:
 
 - `core/MeshLog` — ядро без Android: очередь строк, метка времени, санк-вывод
-  через `sink`; при выключенном журнале вызовы почти бесплатны. Отдельный
-  `errorSink` отдаёт ошибки в аналитику даже при выключенном локальном журнале;
+  через `sink`; при выключенном журнале вызовы почти бесплатны;
 - `core/Sensitive` — общая редакция секретов: `Authorization`/`Auth-Token`,
   cookie, sessionid, OAuth `code`/`state`, `Profile-Id`, ПИИ и JWT. Дополнительно
   маскируются `student_id`/`person_id`/`material_id`/`work_id`/`markId`,
@@ -90,27 +87,6 @@ core       ──►  (ничего из перечисленного)
 
 `MeshClient` пишет все HTTP-запросы под тегом `HTTP`, продление токена — под
 `AUTH`; экран «Москвёнок» — под тегом `Moskvenok`.
-
-## Аналитика
-
-`data/analytics` — отдельный слой, не влияющий на работу приложения:
-
-- `AnalyticsApiService` + `RetrofitAnalyticsTransport` — Retrofit-контракт и
-  JSON Lines через `RequestBody` (`application/stream+json`);
-- `AnalyticsEvent`/`AnalyticsState` — Gson-модели;
-- `AnalyticsIdentity` — UUID в `noBackupFilesDir`: переживает обновление, не
-  переживает переустановку и не уходит в backup;
-- `AnalyticsQueue` — дисковая очередь (200 событий / 256 КБ), пачки ≤ 60 КБ,
-  не более 5 запросов в минуту;
-- `AnalyticsReporter` — install/update/heartbeat, ошибки, дедупликация, backoff;
-- `AnalyticsSanitizer` — дополнительная редакция ПИИ и id перед отправкой.
-
-`app_install`, `app_update` и `error` ставятся в очередь при каждом событии и
-не подавляются суточным окном. `app_active` — отдельный heartbeat «client
-alive»; он проверяется в `MainActivity.onCreate` раз в 24 часа и добавляется
-дополнительно к install/update. Ошибки приходят из `MeshLog.error` и uncaught
-handler. Ключ endpoint'а — GitHub secret `ANALYTICS_API_KEY`, в код и логи не
-попадает. Подробности — [`ANALYTICS.md`](ANALYTICS.md).
 
 ## Посещаемость
 
@@ -188,7 +164,7 @@ Bearer); для `family/web` допустимы оба.
   кнопкой доступны явное окно WebView `school.mos.ru` и ручной токен.
 - WebView — только видимый интерактивный вход/сторонняя HTML-страница. Нельзя
   использовать WebView, `loadUrl()` или `@JavascriptInterface` как транспорт для
-  JSON/API/аналитики: для данных есть Retrofit + Gson. Скрытых/фоновых WebView
+  JSON/API: для данных есть Retrofit + Gson. Скрытых/фоновых WebView
   нет; старые `MeshLoginActivity` и `CdzActivity` удалены. Правило
   зафиксировано в [`AGENTS.md`](../AGENTS.md).
 - Поддерживается только МЭШ / `school.mos.ru`; «Моя школа» не является целью.

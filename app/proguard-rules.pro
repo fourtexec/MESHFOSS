@@ -7,9 +7,6 @@
 
 # DTO Gson/Retrofit и имена полей @SerializedName
 -keep class ru.mesh.foss.data.model.** { *; }
-# Аналитика: Gson-модели событий/состояния.
--keep class ru.mesh.foss.core.analytics.AnalyticsEvent { *; }
--keep class ru.mesh.foss.data.analytics.AnalyticsState { *; }
 
 
 
