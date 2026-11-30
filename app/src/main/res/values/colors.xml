@@ -4,4 +4,6 @@
     <color name="mesh_accent">#92DEED</color>
     <color name="mesh_accent_dark">#1D4ED8</color>
     <color name="mesh_icon_background">#1B2130</color>
+    <color name="mesh_icon_forest">#23674B</color>
+    <color name="mesh_icon_ocean">#005F80</color>
 </resources>
