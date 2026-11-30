@@ -127,7 +127,6 @@ fun ScheduleScreen(
                 items(lessons.filter { it.optString("subject").let { s -> s.isNotBlank() && s != "—" } }) { lesson ->
                     val begin = lesson.optString("begin").takeIf { it.isNotBlank() && it != "null" }
                     val end = lesson.optString("end").takeIf { it.isNotBlank() && it != "null" }
-                    val number = if (lesson.isNull("number")) null else lesson.optInt("number")
                     val teacher = lesson.optString("teacher")
                     val room = lesson.optString("room")
                     val homework = lesson.optString("homework")
@@ -173,15 +172,10 @@ fun ScheduleScreen(
                                             color = timeColor.copy(alpha = 0.75f)
                                         )
                                     }
-                                    if (number != null) {
-                                        Text(
-                                            Words.Lesson(number),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = timeColor.copy(alpha = 0.75f)
-                                        )
-                                    }
                                 }
                             }
+                            // Чуть больше воздуха между временем урока и содержанием.
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     lesson.optString("subject").ifBlank { Words.LessonLabel.text },

@@ -34,6 +34,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +62,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -657,6 +659,10 @@ fun MainScaffold(
     // На планшете/в альбомной ориентации нижняя панель переезжает влево:
     // так контент получает всю высоту экрана, а навигация остаётся под рукой.
     val sideNav = NavigationMode.useSideRail(LocalConfiguration.current.orientation)
+    // Плавающий M3E-док живёт поверх контента, как UnifiedBottomBar в owenclave:
+    // в Scaffold.bottomBar он оставлял широкую непрозрачную полосу снизу.
+    val plainDock = !sideNav && !liquid
+    val dockClearance = 96.dp
     // Состав панели редактируется в «Ещё». По умолчанию — четыре частых раздела;
     // панель всегда содержит не больше четырёх вкладок + «Ещё». Благодаря
     // weight(1f) в таб-барах меньшее число вкладок распределяется поровну.
@@ -775,35 +781,12 @@ fun MainScaffold(
             )
         },
         bottomBar = {
-            if (!sideNav) {
-                if (liquid) {
-                    LiquidTabBar(
-                        items = barItems,
-                        selected = bottomSelected,
-                        onSelect = ::onBottomSelect
-                    )
-                } else {
-                    // Owenclave-style floating dock: компактный «остров» по центру,
-                    // а не растянутый ShortNavigationBar. Оригинал:
-                    // UnifiedBottomBar — Surface(32dp, surfaceContainerHigh,
-                    // tonalElevation 6, shadowElevation 8), padding 16/24 +
-                    // navigationBarsPadding, внутренние item'ы 48dp с Cookie9Sided
-                    // для выбранного раздела.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 8.dp, bottom = 24.dp)
-                            .navigationBarsPadding(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MeshFloatingDock(
-                            items = navItems,
-                            selected = bottomSelected,
-                            onSelect = ::onBottomSelect
-                        )
-                    }
-                }
+            if (!sideNav && liquid) {
+                LiquidTabBar(
+                    items = barItems,
+                    selected = bottomSelected,
+                    onSelect = ::onBottomSelect
+                )
             }
         },
         floatingActionButton = {
@@ -815,7 +798,11 @@ fun MainScaffold(
                     fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())
             ) {
                 ExtendedFloatingActionButton(
-                    modifier = if (liquid) Modifier.liquidChromeGlass(Liquid.ButtonShape, tint = MaterialTheme.colorScheme.primary, elevation = 14.dp) else Modifier,
+                    modifier = when {
+                        liquid -> Modifier.liquidChromeGlass(Liquid.ButtonShape, tint = MaterialTheme.colorScheme.primary, elevation = 14.dp)
+                        plainDock -> Modifier.padding(bottom = dockClearance)
+                        else -> Modifier
+                    },
                     containerColor = if (liquid) Color.Transparent else FloatingActionButtonDefaults.containerColor,
                     contentColor = if (liquid) MaterialTheme.colorScheme.onBackground else contentColorFor(FloatingActionButtonDefaults.containerColor),
                     elevation = if (liquid) FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp) else FloatingActionButtonDefaults.elevation(),
@@ -834,11 +821,12 @@ fun MainScaffold(
     ) { padding ->
         val layoutDir = LocalLayoutDirection.current
         val bottomInset = padding.calculateBottomPadding()
-        // Liquid рисует контент под плавающей нижней панелью; обычный M3E
-        // оставляет штатный нижний отступ Scaffold, иначе панель перекрывает
-        // список. В боковом режиме нижней панели нет — отступы обычные.
-        val floatingBottomBar = liquid && !sideNav
-        val bodyPadding = if (floatingBottomBar) {
+        // Контент рисуется под плавающей навигацией (Liquid и M3E-док), чтобы
+        // снизу не оставалось непрозрачной полосы. Место под панель добавляем
+        // в contentPadding списков — тогда последние строки можно доскроллить
+        // целиком выше дока.
+        val floatingChrome = !sideNav
+        val bodyPadding = if (floatingChrome) {
             PaddingValues(
                 start = padding.calculateStartPadding(layoutDir),
                 top = padding.calculateTopPadding(),
@@ -848,8 +836,13 @@ fun MainScaffold(
         } else {
             padding
         }
+        val bottomContentPadding = when {
+            liquid && floatingChrome -> bottomInset
+            plainDock -> bottomInset + dockClearance
+            else -> 0.dp
+        }
         CompositionLocalProvider(
-            LocalLiquidBottomPadding provides if (floatingBottomBar) bottomInset else 0.dp
+            LocalLiquidBottomPadding provides bottomContentPadding
         ) {
             Box(
                 modifier = Modifier
@@ -937,6 +930,17 @@ fun MainScaffold(
                     "food" -> FoodScreen(store, client, personId)
                     "settings" -> SettingsScreen(store, client, profile, onLogout)
                 }
+            }
+            if (plainDock) {
+                MeshFloatingDock(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = bottomInset + 24.dp),
+                    items = navItems,
+                    selected = bottomSelected,
+                    onSelect = ::onBottomSelect
+                )
             }
         }
         }
@@ -1166,47 +1170,59 @@ private fun MeshFloatingDock(
     items: List<Triple<String, String, Int>>,
     selected: String,
     onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     // toShape() is @Composable in material3 — вызываем один раз в теле композабла.
     val selectedShape = MaterialShapes.Cookie9Sided.toShape()
+    val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val itemStep = 48.dp + 2.dp
+    val indicatorOffset by animateDpAsState(
+        targetValue = itemStep * selectedIndex,
+        animationSpec = motion.defaultSpatialSpec<Dp>(),
+        label = "dockIndicator"
+    )
     Surface(
+        modifier = modifier,
         shape = RoundedCornerShape(32.dp),
         color = scheme.surfaceContainerHigh,
         tonalElevation = 6.dp,
         shadowElevation = 8.dp
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { (key, label, iconRes) ->
-                val isSelected = key == selected
-                val container by animateColorAsState(
-                    targetValue = if (isSelected) scheme.primaryContainer else Color.Transparent,
-                    animationSpec = motion.defaultEffectsSpec<Color>(),
-                    label = "dockItemContainer"
-                )
-                val content by animateColorAsState(
-                    targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                    animationSpec = motion.defaultEffectsSpec<Color>(),
-                    label = "dockItemContent"
-                )
-                Surface(
-                    onClick = { onSelect(key) },
-                    modifier = Modifier.size(48.dp),
-                    shape = if (isSelected) selectedShape else RoundedCornerShape(24.dp),
-                    color = container,
-                    contentColor = content
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(iconRes),
-                            contentDescription = label,
-                            modifier = Modifier.size(24.dp)
-                        )
+        Box(Modifier.padding(8.dp)) {
+            // M3E-индикатор переезжает между вкладками, как в expressive navigation.
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .size(48.dp)
+                    .clip(selectedShape)
+                    .background(scheme.primaryContainer)
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (key, label, iconRes) ->
+                    val content by animateColorAsState(
+                        targetValue = if (key == selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                        animationSpec = motion.defaultEffectsSpec<Color>(),
+                        label = "dockItemContent"
+                    )
+                    Surface(
+                        onClick = { onSelect(key) },
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        contentColor = content
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = label,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
             }
