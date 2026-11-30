@@ -19,6 +19,7 @@ on:
       - 'gradlew.bat'
       - '.github/workflows/prerelease.yml'
       - '.github/workflows/android-emulator.yml'
+      - '.github/scripts/test-phone.sh'
   workflow_dispatch:
 
 permissions:

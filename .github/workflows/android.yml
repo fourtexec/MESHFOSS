@@ -20,6 +20,7 @@ on:
       - 'gradlew.bat'
       - '.github/workflows/android.yml'
       - '.github/workflows/android-emulator.yml'
+      - '.github/scripts/test-phone.sh'
   pull_request:
     branches: [main]
     paths:
@@ -32,6 +33,7 @@ on:
       - 'gradlew.bat'
       - '.github/workflows/android.yml'
       - '.github/workflows/android-emulator.yml'
+      - '.github/scripts/test-phone.sh'
   workflow_dispatch:
 
 permissions:
