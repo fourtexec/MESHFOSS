@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,8 +49,10 @@ import kotlin.math.sin
 internal val VersionRowTapCount = SemanticsPropertyKey<Int>("VersionRowTapCount")
 
 @Composable
-internal fun AboutApp(open: () -> Unit) {
-    var taps by remember { mutableStateOf(VersionTaps()) }
+internal fun AboutApp(gate: MutableState<VersionTaps>) {
+    DisposableEffect(gate) {
+        onDispose { if (!gate.value.opened) gate.value = VersionTaps() }
+    }
     val links = LocalUriHandler.current
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -57,12 +60,8 @@ internal fun AboutApp(open: () -> Unit) {
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("build-version")
-                    .then(if (BuildConfig.DEBUG) Modifier.semantics { this[VersionRowTapCount] = taps.count } else Modifier)
-                    .clickable(role = Role.Button) {
-                        val next = taps.next()
-                        taps = next
-                        if (next.count == 0) open()
-                    }
+                    .then(if (BuildConfig.DEBUG) Modifier.semantics { this[VersionRowTapCount] = gate.value.count } else Modifier)
+                    .clickable(role = Role.Button) { gate.value = gate.value.next() }
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -81,14 +80,18 @@ internal fun AboutApp(open: () -> Unit) {
 }
 
 @Composable
-internal fun BuildInformationHost(content: @Composable (open: () -> Unit) -> Unit) {
-    var showing by rememberSaveable { mutableStateOf(false) }
+internal fun BuildInformationHost(content: @Composable (MutableState<VersionTaps>) -> Unit) {
+    val gate = rememberSaveable(stateSaver = Saver<VersionTaps, Int>(save = { it.count }, restore = { VersionTaps(it) })) {
+        mutableStateOf(VersionTaps())
+    }
+    val showing by remember(gate) { derivedStateOf { gate.value.opened } }
     val state = rememberSaveableStateHolder()
     if (showing) {
-        BackHandler { showing = false }
-        VersionArtwork { showing = false }
+        val close = { gate.value = VersionTaps() }
+        BackHandler(onBack = close)
+        VersionArtwork(close)
     } else {
-        state.SaveableStateProvider("diary") { content { showing = true } }
+        state.SaveableStateProvider("diary") { content(gate) }
     }
 }
 

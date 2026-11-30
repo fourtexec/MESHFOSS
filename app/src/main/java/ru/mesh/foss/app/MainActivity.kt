@@ -676,7 +676,7 @@ fun MainScaffold(
             )
         }
     }
-    BuildInformationHost { openBuildInfo ->
+    BuildInformationHost { buildInfo ->
     Row(Modifier.fillMaxSize()) {
         if (sideNav) {
             AppSideNavigation(
@@ -882,7 +882,7 @@ fun MainScaffold(
                     "services" -> SchoolServicesScreen(client, studentId, personId, profile?.optJSONObject("defaultChild"), serviceTarget)
                     "portfolio" -> PortfolioScreen(client, personId)
                     "food" -> FoodScreen(store, client, personId)
-                    "settings" -> SettingsScreen(store, client, profile, onLogout, openBuildInfo)
+                    "settings" -> SettingsScreen(store, client, profile, onLogout, buildInfo)
                 }
                 }
             }

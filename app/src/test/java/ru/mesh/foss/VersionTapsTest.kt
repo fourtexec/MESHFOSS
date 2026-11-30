@@ -1,21 +1,22 @@
 package ru.mesh.foss
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.mesh.foss.core.VersionTaps
 
 class VersionTapsTest {
-    @Test fun startsFreshAndRepeatsAfterSevenTaps() {
+    @Test fun theSeventhTapKeepsTheViewOpenUntilClosed() {
         var row = VersionTaps()
-        assertEquals(0, row.count)
-        repeat(2) {
-            for (count in 1..6) {
-                row = row.next()
-                assertEquals(count, row.count)
-            }
+        for (count in 0..6) {
+            assertFalse(row.opened)
+            assertEquals(count, row.count)
             row = row.next()
-            assertEquals(0, row.count)
         }
+        assertTrue(row.opened)
+        assertEquals(7, row.count)
+        assertEquals(row, row.next())
     }
 
     @Test fun aNewVisitHasItsOwnCount() {
