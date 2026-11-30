@@ -14,7 +14,6 @@ import ru.mesh.foss.app.MarkAlertsWorker
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
@@ -90,13 +89,12 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                 onSelect = { section = it }
             )
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                sections.forEach { (id, title) ->
-                    item(key = id) {
-                        GlassFilterChip(selected = section == id, onClick = { section = id }, label = { Text(title) })
-                    }
-                }
-            }
+            ConnectedSelector(
+                options = sections.map { it.first },
+                selected = section,
+                onSelect = { section = it },
+                label = sections.toMap()::getValue
+            )
         }
         Spacer(Modifier.height(8.dp))
         key(section) {
@@ -284,11 +282,12 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                     )
                                 }
                                 if (moskvenokLog) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        GlassOutlinedButton(onClick = { showMoskvenokLog = true }) {
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        GlassOutlinedButton(modifier = Modifier.weight(1f).fillMaxHeight(), onClick = { showMoskvenokLog = true }) {
                                             Text(Words.ShowMoskvenokLog.text)
                                         }
                                         GlassOutlinedButton(
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
                                             onClick = {
                                                 MeshLogStore.clear()
                                                 showMoskvenokLog = false
@@ -301,47 +300,21 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                 Spacer(Modifier.height(8.dp))
                                 ExpressiveSectionHeader(title = Words.UpdateChannel.text)
                                 Spacer(Modifier.height(4.dp))
-                                // Content-lambda ButtonGroup не @Composable — переводим заранее.
-                                val releasesLabel = Words.Stable.text
-                                val prereleasesLabel = Words.PreReleases.text
-                                if (LocalDesign.current == Design.LIQUID) {
-                                    LiquidSegmentedTabs(
-                                        options = listOf(
-                                            UpdateChecker.CHANNEL_RELEASES to releasesLabel,
-                                            UpdateChecker.CHANNEL_PRERELEASES to prereleasesLabel
-                                        ),
-                                        selected = updateChannel,
-                                        onSelect = { next ->
-                                            updateChannel = next
-                                            prefs.edit().putString("update_channel", next).apply()
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                } else {
-                                    ButtonGroup(
-                                        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        toggleableItem(
-                                            checked = updateChannel == UpdateChecker.CHANNEL_RELEASES,
-                                            label = releasesLabel,
-                                            onCheckedChange = {
-                                                updateChannel = UpdateChecker.CHANNEL_RELEASES
-                                                prefs.edit().putString("update_channel", UpdateChecker.CHANNEL_RELEASES).apply()
-                                            },
-                                            weight = 1f
-                                        )
-                                        toggleableItem(
-                                            checked = updateChannel == UpdateChecker.CHANNEL_PRERELEASES,
-                                            label = prereleasesLabel,
-                                            onCheckedChange = {
-                                                updateChannel = UpdateChecker.CHANNEL_PRERELEASES
-                                                prefs.edit().putString("update_channel", UpdateChecker.CHANNEL_PRERELEASES).apply()
-                                            },
-                                            weight = 1f
-                                        )
-                                    }
+                                val channels = listOf(
+                                    UpdateChecker.CHANNEL_RELEASES to Words.Stable.text,
+                                    UpdateChecker.CHANNEL_PRERELEASES to Words.PreReleases.text
+                                )
+                                val selectChannel: (String) -> Unit = { channel ->
+                                    updateChannel = channel
+                                    prefs.edit().putString("update_channel", channel).apply()
                                 }
+                                if (LocalDesign.current == Design.LIQUID) {
+                                    LiquidSegmentedTabs(options = channels, selected = updateChannel, onSelect = selectChannel)
+                                } else {
+                                    ConnectedSelector(options = channels.map { it.first }, selected = updateChannel,
+                                        onSelect = selectChannel, label = channels.toMap()::getValue)
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     Words.IncludesBetaRcAndNightlyBuildsCheckManually.text,
                                     style = MaterialTheme.typography.bodySmall,

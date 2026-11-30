@@ -52,6 +52,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -614,7 +616,8 @@ fun MainScaffold(
     // Плавающий M3E-док живёт поверх контента, как UnifiedBottomBar в owenclave:
     // в Scaffold.bottomBar он оставлял широкую непрозрачную полосу снизу.
     val plainDock = !sideNav && !liquid
-    val dockClearance = 96.dp
+    val density = LocalDensity.current
+    var dockClearance by remember(density) { mutableStateOf(96.dp) }
     // Состав панели редактируется в «Ещё». По умолчанию — четыре частых раздела;
     // панель всегда содержит не больше четырёх вкладок + «Ещё». Благодаря
     // weight(1f) в таб-барах меньшее число вкладок распределяется поровну.
@@ -887,7 +890,8 @@ fun MainScaffold(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = bottomInset + 24.dp),
+                        .padding(bottom = bottomInset + 24.dp)
+                        .onSizeChanged { dockClearance = with(density) { it.height.toDp() } + 32.dp },
                     items = navItems,
                     selected = bottomSelected,
                     onSelect = ::onBottomSelect
@@ -1059,8 +1063,6 @@ private fun MeshFloatingDock(
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    // toShape() is @Composable in material3 — вызываем один раз в теле композабла.
-    val selectedShape = MaterialShapes.Cookie9Sided.toShape()
     val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     Surface(
         modifier = modifier.widthIn(max = 480.dp).fillMaxWidth(),
@@ -1073,14 +1075,14 @@ private fun MeshFloatingDock(
             val width = maxWidth / items.size.coerceAtLeast(1)
             val offset by animateDpAsState(width * selectedIndex, motion.defaultSpatialSpec(), label = "dockIndicator")
             Box(Modifier.offset(x = offset).width(width).height(32.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 48.dp, height = 32.dp).clip(selectedShape).background(scheme.secondaryContainer))
+                Box(Modifier.size(width = 48.dp, height = 32.dp).clip(CircleShape).background(scheme.secondaryContainer))
             }
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 items.forEach { (key, label, iconRes) ->
                     val isSelected = key == selected
                     val ink = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
                     Column(
-                        Modifier.weight(1f).testTag("nav-$key").clip(MaterialTheme.shapes.medium)
+                        Modifier.weight(1f).fillMaxHeight().testTag("nav-$key").clip(MaterialTheme.shapes.medium)
                             .semantics { this.selected = isSelected }
                             .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(key) }
                             .heightIn(min = 52.dp),
@@ -1091,7 +1093,8 @@ private fun MeshFloatingDock(
                         }
                         Text(label, style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (key == selected) FontWeight.Bold else FontWeight.Medium,
-                            color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            color = scheme.onSurface, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1227,7 +1230,8 @@ fun LoginScreen(
             Words.SignInToMesh.text,
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(12.dp))
 
@@ -1236,17 +1240,15 @@ fun LoginScreen(
         QrLoginPanel(store = store, onLogin = onLogin, loading = loading, restoreSession = restoreSession)
 
         Spacer(Modifier.height(12.dp))
-        val liquid = LocalDesign.current == Design.LIQUID
         GlassOutlinedButton(
             onClick = onPreview,
             enabled = !loading,
-            shape = if (liquid) Liquid.ButtonShape else MaterialTheme.shapes.extraLarge,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 56.dp)
         ) {
-            Text(Words.PreviewWithoutSignIn.text, style = MaterialTheme.typography.titleSmall)
+            Text(Words.PreviewWithoutSignIn.text, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
 
         Spacer(Modifier.height(12.dp))

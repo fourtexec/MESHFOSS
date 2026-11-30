@@ -96,10 +96,10 @@ private fun MarkDetailBody(detail: MarkDetail) {
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WeightedGradeBadge(markText, value, weight)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            MarksPlaque(markText, value, weight)
             Spacer(Modifier.width(12.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 val controlForm = detail.controlFormName.orEmpty()
                 if (controlForm.isNotBlank() && controlForm != "—") {
                     Text(controlForm, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -204,13 +204,13 @@ private fun MarkDetailBody(detail: MarkDetail) {
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(90.dp)
+            modifier = Modifier.weight(0.39f)
         )
-        Text(value, style = MaterialTheme.typography.bodySmall)
+        Text(value, Modifier.weight(0.61f), style = MaterialTheme.typography.bodySmall)
     }
 }

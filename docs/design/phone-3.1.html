@@ -46,11 +46,11 @@
     .scroll { padding: 0 20px 113px; overflow-y: auto; scrollbar-width: none; flex: 1; overscroll-behavior: contain }
     .scroll::-webkit-scrollbar { display: none }
     .date { margin: 0 4px 16px; color: var(--muted); font-size: 0.875rem; font-weight: 520 }
-    .segments { display: flex; gap: 3px; margin-bottom: 12px }
-    .segments button { min-height: 42px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; font-weight: 690; font-size: 0.875rem; background: var(--surface-mid); color: var(--on-surface); border-radius: 7px }
+    .segments { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; margin-bottom: 12px }
+    .segments button { min-width: 0; min-height: 48px; overflow-wrap:anywhere; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 8px; font-weight: 690; font-size: 0.875rem; background: var(--surface-mid); color: var(--on-surface); border-radius: 8px }
     .segments button:first-child { border-top-left-radius: 24px; border-bottom-left-radius: 24px }
     .segments button:last-child { border-top-right-radius: 24px; border-bottom-right-radius: 24px }
-    .segments button[aria-pressed=true] { border-radius: 24px; background: var(--primary); color: var(--on-primary) }
+    .segments button[aria-pressed=true] { background: var(--primary); color: var(--on-primary) }
     .segments .icon { height: 17px; width: 17px }
     .hero { display: block; position: relative; text-align: left; width: 100%; isolation: isolate; overflow: hidden; min-height: 169px; border-radius: 29px; padding: 17px 19px; background: var(--primary-container); color: var(--on-primary-container) }
     .hero .kicker { width: fit-content; border-radius: 100px; padding: 5px 9px; display: flex; gap: 5px; align-items: center; font-size: 0.6875rem; line-height: 16px; font-weight: 710; background: color-mix(in srgb,var(--surface) 44%,transparent) }
@@ -81,13 +81,29 @@
     .row-arrow { color: var(--muted) }
     .grade { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--on-tertiary-container); background: var(--tertiary-container); font-size: 1.3125rem; font-weight: 760; }
     .grade.four { color: var(--on-secondary-container); background: var(--secondary-container) }
+    .gpa { padding:18px 20px; border-radius:28px; background:var(--primary-container); color:var(--on-primary-container); display:grid; gap:4px }
+    .gpa strong { font-size:2.6rem; line-height:1.04; letter-spacing:-.055em; font-variant-numeric:tabular-nums }
+    .gpa small { font-size:.78rem }
+    .gpa b { font-size:.88rem }
+    .mark-filters { display:flex; gap:6px; flex-wrap:wrap; margin:9px 0 }
+    .mark-filters button { min-height:42px; display:inline-flex; align-items:center; justify-content:center; gap:5px; background:var(--surface-low); border:1px solid var(--line); border-radius:13px; padding:6px 12px; font-size:.81rem; font-weight:650 }
+    .mark-filters button[aria-pressed=true] { background:var(--secondary-container); color:var(--on-secondary-container) }
+    .mark-filters .icon { width:16px; height:16px }
+    .mark-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-bottom:13px }
+    .mark-modes button { min-height:48px; padding:6px; border-radius:9px; background:var(--surface-mid); font-size:.86rem; font-weight:630; overflow-wrap:anywhere; text-align:center }
+    .mark-modes button:nth-child(odd) { border-radius:23px 9px 9px 23px }
+    .mark-modes button:nth-child(even) { border-radius:9px 23px 23px 9px }
+    .mark-modes button[aria-pressed=true] { background:var(--primary); color:var(--on-primary) }
+    .mark-list-title { font-size:1.1rem; margin:12px 3px 7px; letter-spacing:-.025em }
+    .subject-score { width:4.7rem; max-width:32%; text-align:center; font-variant-numeric:tabular-nums; min-height:34px; padding:4px 6px; border-radius:13px; background:var(--secondary-container); color:var(--on-secondary-container); font-weight:730; display:grid; place-items:center }
+    .subject-score.high { background:var(--tertiary-container); color:var(--on-tertiary-container) }
     .dock-wrap { pointer-events: none; position: absolute; bottom: 0; width: 100%; padding: 20px 13px 15px; background: linear-gradient(transparent,var(--surface) 36%); }
     nav { pointer-events: auto; padding: 6px 4px; background: var(--dock); border: 1px solid var(--line); position: relative; display: flex; border-radius: 28px; box-shadow: 0 5px 17px var(--shadow) }
     nav button { position: relative; min-width: 0; flex: 1; padding: 3px 0; display: grid; gap: 4px; justify-items: center; font-size: 0.625rem; font-weight: 580; color: var(--muted); line-height: 1.35 }
     nav button[aria-current=page] { color: var(--on-secondary-container); font-weight: 730 }
     nav .nav-icon { display: grid; place-items: center; width: 48px; height: 28px }
     nav .icon { width: 21px; height: 21px }
-    .indicator { pointer-events:none; position:absolute; top:8px; left:calc(4px + (100% - 8px)/10); transform:translateX(-50%); height:29px; width:48px; border-radius:18px 13px; background:var(--secondary-container); transition:left .38s cubic-bezier(.2,.8,.2,1),border-radius .3s }
+    .indicator { pointer-events:none; position:absolute; top:8px; left:calc(4px + (100% - 8px)/10); transform:translateX(-50%); height:29px; width:48px; border-radius:40px; background:var(--secondary-container); transition:left .38s cubic-bezier(.2,.8,.2,1) }
     [data-overlay] { position: absolute; z-index: 4; inset: 0; background: #140f1b66; display: grid; align-items: end }
     [data-overlay][hidden] { display:none }
     .sheet { border-radius: 28px 28px 0 0; max-height: 80%; overflow:auto; background:var(--surface); color:var(--on-surface); padding: 15px 20px 26px }
@@ -362,7 +378,16 @@ const node = (tag, cls, text) => {const e=document.createElement(tag); if(cls)e.
 function icon(name, cls='') {const e=document.createElementNS('http://www.w3.org/2000/svg','svg'); e.setAttribute('class','icon '+cls);e.setAttribute('aria-hidden','true'); const use=document.createElementNS(e.namespaceURI,'use');use.setAttribute('href','#i-'+name);e.append(use);return e}
 function button(label, cls, fn) {const b=node('button',cls);b.type='button'; if(label)b.setAttribute('aria-label',label);b.onclick=fn;return b}
 function mount(initialDark) {
-  let tab=0, day=0, lastFocus=null;
+  let tab=new URLSearchParams(location.search).get('tab')==='marks'?3:0, day=0, lastFocus=null;
+  let markMode='subject', period='II четверть', weighted=true;
+  const grades = [
+    ['Геометрия','Контрольная работа','architecture','aqua',5,2,'30 ноября','II четверть'],
+    ['Физика','Лабораторная работа','bolt','green',5,2,'30 ноября','II четверть'],
+    ['История','Устный ответ','history','berry',4,1,'27 ноября','II четверть'],
+    ['Алгебра','Самостоятельная работа','functions','aqua',4,1,'27 ноября','II четверть'],
+    ['Геометрия','Проверочная работа','architecture','aqua',4,1,'25 ноября','II четверть'],
+    ['Литература','Сочинение','book','peach',5,1,'23 октября','I четверть']
+  ];
   const phone=node('main','phone'+(initialDark?' dark':'')); phone.setAttribute('aria-label',initialDark?'Тёмная тема':'Светлая тема');
   const status=node('div','status');status.setAttribute('aria-hidden','true');status.append(node('time','','09:41'),icon('signal'),icon('wifi'),icon('battery'));
   const header=node('header'), title=node('h1'), search=button('Поиск','icon-button',openSearch), settings=button('Настройки','icon-button tonal',openSettings);
@@ -386,10 +411,27 @@ function mount(initialDark) {
   function list(target,items){if(!items.length){target.append(node('p','empty','Оценок за этот день пока нет'));return}const group=node('div','list');items.forEach(r=>group.append(row(r)));target.append(group)}
   function section(name,idx,items){const group=node('section','group'),heading=node('div','group-title'),all=button('Все '+name.toLocaleLowerCase('ru'),'link',()=>go(idx));all.append(document.createTextNode('Все'),icon('chevron'));heading.append(node('h2','',name),all);group.append(heading);list(group,items);scroll.append(group)}
   function hero(data){const b=button(null,'hero',()=>showRow(data.lessons[0])),label=node('span','kicker'),time=node('span','time-line'),bloom=node('span','bloom');label.append(icon('school'),document.createTextNode(data.type));time.append(icon('clock'),document.createTextNode(data.time));bloom.append(icon('flower','shape'),icon(data.glyph,'glyph'));b.append(label,node('h2','',data.subject),time,node('span','room',data.room),bloom);return b}
+  function renderMarks(){
+    const rows=grades.filter(r=>period==='Весь год'||r[7]===period);
+    const average=ms=>(ms.reduce((n,r)=>n+r[4]*(weighted?r[5]:1),0)/ms.reduce((n,r)=>n+(weighted?r[5]:1),0)).toLocaleString('ru',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const marksTitle=t=>scroll.append(node('h2','mark-list-title',t));
+    const subjects=[...new Set(rows.map(r=>r[0]))].sort((a,b)=>a.localeCompare(b,'ru'));
+    const hero=node('div','gpa');hero.append(node('b','','Средний балл'),node('strong','',average(rows)),node('small','',period+' · '+(weighted?'с учётом весов':'без учёта весов')));if(markMode!=='final')scroll.append(hero);
+    const filters=node('div','mark-filters'),term=button('Учебный период','',()=>{showSheet('Учебный период');['Весь год','I четверть','II четверть'].forEach(v=>{const b=button(null,'row',()=>{period=v;closeSheet();render()});b.append(node('strong','row-text',v));if(v===period)b.append(icon('check'));sheet.append(b)})});
+    term.append(icon('calendar'),document.createTextNode(period));const weight=button(null,'',()=>{weighted=!weighted;render()});weight.textContent='Учитывать веса';weight.setAttribute('aria-pressed',weighted);if(weighted)weight.prepend(icon('check'));filters.append(term,weight);if(markMode!=='final')scroll.append(filters);
+    const modes=node('div','mark-modes');const choices=[['subject','По предмету'],['date','По дате'],['points','К исправлению'],['final','Итоговые']];choices.forEach(([key,name])=>{const b=button(null,'',()=>{markMode=key;render();scroll.querySelector('[data-mode="'+key+'"]').focus({preventScroll:true})});b.dataset.mode=key;b.textContent=name;b.setAttribute('aria-pressed',key===markMode);modes.append(b)});scroll.append(modes);
+    const markRow=r=>row([r[0],r[1],r[2],r[3],String(r[4])]);
+    if(markMode==='subject'){marksTitle('Предметы');const cards=node('div','list');subjects.forEach(name=>{const group=rows.filter(r=>r[0]===name),b=button(null,'row',()=>{showSheet(name);const items=node('div','list');group.forEach(r=>items.append(markRow(r)));sheet.append(items)}),text=node('span','row-text'),avg=average(group);
+      text.append(node('strong','',name),node('small','',group.length===1?'1 оценка':group.length+' оценки'));b.append(text,node('span','subject-score'+(parseFloat(avg.replace(',','.'))>=4.5?' high':''),avg),icon('chevron','row-arrow'));cards.append(b)});scroll.append(cards)}
+    else if(markMode==='date'){[...new Set(rows.map(r=>r[6]))].forEach(date=>{marksTitle(date);const items=node('div','list');rows.filter(r=>r[6]===date).forEach(r=>items.append(markRow(r)));scroll.append(items)})}
+    else if(markMode==='points'){scroll.append(node('p','empty','Нет оценок для исправления'))}
+    else {marksTitle('2026/27 учебный год');scroll.append(node('p','empty','Итоговые оценки пока не выставлены'))}
+  }
   function go(i){tab=i;scroll.scrollTop=0;render()}
-  function render(){title.textContent=tabs[tab][0];scroll.replaceChildren();const data=days[day];navItems.forEach((b,i)=>{if(tab===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});indicator.style.left='calc(4px + (100% - 8px) * '+((tab+.5)/tabs.length)+')';indicator.style.borderRadius=tab%2?'13px 18px':'18px 13px';
-    if(tab!==4){scroll.append(node('p','date',data.date));const segments=node('div','segments');['Сегодня','Завтра'].forEach((s,i)=>{const b=button(null,'',()=>{day=i;render();scroll.querySelectorAll('.segments button')[i]?.focus({preventScroll:true})});if(i===day)b.append(icon('check'));b.append(document.createTextNode(s));b.setAttribute('aria-pressed',String(i===day));segments.append(b)});scroll.append(segments)}
+  function render(){title.textContent=tabs[tab][0];scroll.replaceChildren();const data=days[day];navItems.forEach((b,i)=>{if(tab===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});indicator.style.left='calc(4px + (100% - 8px) * '+((tab+.5)/tabs.length)+')';
+    if(tab<3){scroll.append(node('p','date',data.date));const segments=node('div','segments');['Сегодня','Завтра'].forEach((s,i)=>{const b=button(null,'',()=>{day=i;render();scroll.querySelectorAll('.segments button')[i]?.focus({preventScroll:true})});b.append(document.createTextNode(s));b.setAttribute('aria-pressed',String(i===day));segments.append(b)});scroll.append(segments)}
     if(tab===0){scroll.append(hero(data));section('Задания',2,data.tasks);section('Оценки',3,data.marks)}
+    else if(tab===3)renderMarks();
     else if(tab===4){const group=node('div','list');[['Поиск','search',openSearch],['Настройки','settings',openSettings]].forEach(([s,g,fn])=>{const b=button(null,'row',fn);b.append(icon(g),node('strong','row-text',s),icon('chevron','row-arrow'));group.append(b)});scroll.append(group)}
     else list(scroll,[null,data.lessons,data.tasks,data.marks][tab])
   }

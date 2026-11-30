@@ -18,6 +18,7 @@ import ru.mesh.foss.data.DiaryPreferences
 import ru.mesh.foss.data.MeshClient
 import ru.mesh.foss.ui.formatMark
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GradeSimulator(original: List<SimulatedGrade>, client: MeshClient, studentId: String?, prefs: DiaryPreferences,
                             weighted: Boolean, chooseWeight: (Boolean) -> Unit) {
@@ -102,7 +103,8 @@ internal fun GradeSimulator(original: List<SimulatedGrade>, client: MeshClient, 
                         }
                         Column {
                             Text(grade.label.ifBlank { Words.SimulatedGrade.text }, style = MaterialTheme.typography.bodySmall)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.Center) {
                                 Checkbox(grade.included, onCheckedChange = { edit(grade.copy(included = it)) })
                                 NumberMenu(formatMark(grade.value), (1..5).toList()) { edit(grade.copy(value = it.toDouble())) }
                                 if (weighted) NumberMenu("×${formatMark(grade.weight)}", (1..10).toList()) {

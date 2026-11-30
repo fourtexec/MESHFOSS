@@ -133,35 +133,14 @@ fun RankingScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         if (isGeneral) {
-            if (LocalDesign.current == Design.LIQUID) {
-                LiquidSegmentedTabs(
-                    options = listOf(
-                        "year" to Words.Year.text,
-                        "month" to Words.Month.text
-                    ),
-                    selected = period,
-                    onSelect = { period = it }
-                )
-            } else {
-                // M3E: период — connected-переключатель, выделение меняет форму и цвет.
-                ButtonGroup(
-                    overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    toggleableItem(
-                        checked = period == "year",
-                        label = Words.Year.text,
-                        onCheckedChange = { period = "year" },
-                        weight = 1f
-                    )
-                    toggleableItem(
-                        checked = period == "month",
-                        label = Words.Month.text,
-                        onCheckedChange = { period = "month" },
-                        weight = 1f
-                    )
-                }
-            }
+            val year = Words.Year.text
+            val month = Words.Month.text
+            ConnectedSelector(
+                options = listOf("year", "month"),
+                selected = period,
+                onSelect = { period = it },
+                label = { if (it == "year") year else month },
+            )
             Spacer(Modifier.height(6.dp))
         }
 

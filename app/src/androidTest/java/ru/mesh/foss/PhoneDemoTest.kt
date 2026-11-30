@@ -4,11 +4,26 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.KeyEvent
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +41,7 @@ import ru.mesh.foss.core.MeshCore
 import ru.mesh.foss.core.UiLanguage
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.feature.services.serviceTitles
+import ru.mesh.foss.ui.ConnectedSelector
 
 @RunWith(AndroidJUnit4::class)
 class PhoneDemoTest {
@@ -120,6 +136,54 @@ class PhoneDemoTest {
         checkDay("prev", Words.Today)
     }
 
+    @Test fun marksModesFitTwoRowsAndRespondAtTheirCentres() {
+        open("marks")
+        val rows = listOf(
+            listOf("marks-mode-subject" to Words.BySubject.text, "marks-mode-date" to Words.ByDate.text),
+            listOf("marks-mode-points" to Words.ToCorrect.text, "marks-mode-final" to Words.FinalGrades.text)
+        )
+        ui.assertConnectedControls("marks", rows)
+        for ((tag, _) in rows.flatten()) {
+            val button = ui.onNodeWithTag(tag)
+            button.performTouchInput { click(center) }
+            button.assertIsSelected()
+            ui.assertConnectedControls("marks", rows)
+        }
+    }
+
+    @Test fun dashboardDayButtonsFitSideBySideAfterSelectionChanges() {
+        val days = listOf("dashboard-day-prev" to Words.Today.text, "dashboard-day-next" to Words.Tomorrow.text)
+        for ((tag, _) in days) {
+            ui.onNodeWithTag(tag).performTouchInput { click(center) }
+            ui.onNodeWithTag(tag).assertIsSelected()
+            ui.assertConnectedControls("dashboard", listOf(days))
+        }
+    }
+
+    @Test fun connectedControlsKeepMultilineLabelsCentredAtDoubleFontScale() {
+        val labels = listOf("Оценки по предмету", "Оценки к исправлению")
+        val row = labels.mapIndexed { index, label -> "large-option-$index" to label }
+        ui.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                val scaled = Density(LocalDensity.current.density, fontScale = 2f)
+                CompositionLocalProvider(LocalDensity provides scaled) {
+                    MaterialTheme {
+                        Box(Modifier.width(328.dp).testTag("screen-large-text")) {
+                            var selected by remember { mutableIntStateOf(0) }
+                            ConnectedSelector(
+                                options = labels.indices.toList(), selected = selected, onSelect = { selected = it },
+                                label = { labels[it] }, itemModifier = { Modifier.testTag(row[it].first) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        ui.onNodeWithTag(row.last().first).performTouchInput { click(center) }
+        ui.onNodeWithTag(row.last().first).assertIsSelected()
+        ui.assertConnectedControls("large-text", listOf(row), expectMultiline = true)
+    }
+
     @Test fun dashboardOpensTheSpecificAssignmentAndGradedSubject() {
         val homework = "§ 14, № 412–416 письменно"
         data(homework, substring = true)
@@ -211,7 +275,22 @@ class PhoneDemoTest {
                 advanceEventTime(75L)
             }
         }
+        val dialog = isDialog()
+        visible(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(dialog))
+        val change = SemanticsMatcher("colour action") {
+            SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == Words.ChangeColors.text
+        }
+        val panel = visible(change and hasAnyAncestor(dialog))
+        fun colours() = panel.captureToImage().toPixelMap().let { pixels ->
+            (2..6).flatMap { x -> (2..6).map { y -> pixels[pixels.width * x / 8, pixels.height * y / 8] } }
+        }
+        val initial = if (android.os.Build.VERSION.SDK_INT >= 28) colours() else null
+        panel.performTouchInput { click(center) }
+        ui.waitForIdle()
+        if (initial != null) assertTrue("The display should respond to a tap", colours() != initial)
         clickText(Words.Close.text)
+        ui.onNode(dialog).assertDoesNotExist()
+        data(build)
         data(Words.ExpressiveCredit.text)
         back()
         destination("dashboard")

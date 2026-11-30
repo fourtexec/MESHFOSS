@@ -14,7 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,7 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -72,7 +73,7 @@ fun MarksScreen(
     gradeLevel: Int? = null,
     onOpenSubject: (String, String) -> Unit = { _, _ -> }
 ) {
-    var mode by remember { mutableStateOf("date") }
+    var mode by rememberSaveable { mutableStateOf("date") }
     var loading by remember { mutableStateOf(false) }
     // Обновление свайпом: старый список остаётся на экране под индикатором.
     var refreshing by remember { mutableStateOf(false) }
@@ -126,11 +127,12 @@ fun MarksScreen(
     // на другой экран при переключении вкладки.
     LaunchedEffect(mode, subjectId) { refreshing = false }
 
+    var olderJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun loadOlderMarks() {
         val sid = studentId ?: return
         if (loadingOlder || noMoreOlder) return
         loadingOlder = true
-        scope.launch {
+        olderJob = scope.launch {
             try {
                 val newTo = MeshCore.addDays(loadedFrom, -1)
                 val newFrom = MeshCore.addDays(newTo, -30)
@@ -157,7 +159,17 @@ fun MarksScreen(
         }
     }
 
-    LaunchedEffect(studentId, mode, subjectId, retryKey, LocalDiaryRefresh.current) {
+    val dateRange = if (mode == "date" && subjectId == null) {
+        val today = MeshCore.today()
+        when {
+            activeTerm != null -> activeTerm.from to activeTerm.to
+            selection == "all" -> MeshCore.schoolYearStart(today) to today
+            else -> null
+        }
+    } else null
+    LaunchedEffect(studentId, mode, subjectId, dateRange, retryKey, LocalDiaryRefresh.current) {
+        olderJob?.cancel()
+        loadingOlder = false
         if (studentId.isNullOrBlank()) {
             loading = false
             refreshing = false
@@ -173,15 +185,15 @@ fun MarksScreen(
                     client.getSubjectMarksDetailed(studentId).toObjectList()
                 }
             } else {
-                val recentFrom = activeTerm?.from ?: MeshCore.addDays(MeshCore.today(), -30)
-                val recentTo = activeTerm?.to ?: MeshCore.today()
+                val recentFrom = dateRange?.first ?: MeshCore.addDays(MeshCore.today(), -30)
+                val recentTo = dateRange?.second ?: MeshCore.today()
                 marks = withContext(Dispatchers.IO) {
                     client.getMarks(studentId, recentFrom, recentTo)
                 }.sortedByDescending { it.optString("date") }
                 loadedFrom = recentFrom
                 loadedTo = recentTo
                 loadingOlder = false
-                noMoreOlder = activeTerm != null
+                noMoreOlder = dateRange != null
             }
         } catch (e: CancellationException) {
             throw e
@@ -246,155 +258,42 @@ fun MarksScreen(
         }
     }
 
+    val allGrades = remember(subjects, activeTerm) { subjects.flatMap { it.marksFor(activeTerm) } }
+    val overview = remember(allGrades, marks, mode, weighted) {
+        (if (mode == "date") marks else allGrades).diaryAverage(weighted)
+    }
+    val controls: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (subjectId == null && mode != "final" && !loading && error == null && overview != null) {
+                val caption = activeTerm?.title ?: if (mode == "date") MeshCore.dateRangeText(loadedFrom, loadedTo) else Words.AllItems.text
+                val colors = MaterialTheme.colorScheme
+                val ink = if (LocalDesign.current == Design.LIQUID) colors.onSurface else colors.onPrimaryContainer
+                GlassCard(Modifier.fillMaxWidth(), tint = colors.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                        Text(Words.PortfolioAverageMark.text, style = MaterialTheme.typography.titleSmall, color = ink)
+                        Text(formatMark(overview), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = ink)
+                        Text(caption, style = MaterialTheme.typography.bodySmall, color = ink)
+                    }
+                }
+            }
+            if (subjectId != null || mode != "final") {
+                val periodLabel = activeTerm?.title ?: if (mode == "date" && selection == null)
+                    MeshCore.dateRangeText(loadedFrom, loadedTo) else Words.AllItems.text
+                MarksFilters(termMode, periodLabel, termOptions, weighted, ::chooseWeight, { chosen ->
+                    termMode = chosen
+                    prefs.terms = chosen
+                    selection = "current"
+                    prefs.selectedPeriod = selection
+                }, { chosen -> selection = chosen; prefs.selectedPeriod = chosen })
+            }
+            if (subjectId == null) MarkModeSelector(mode) { mode = it }
+            Spacer(Modifier.height(2.dp))
+        }
+    }
+    val controlsInList = !studentId.isNullOrBlank() && (!loading || refreshing) && error == null && subjectId == null &&
+        (mode == "date" || mode == "subject" && subjects.isNotEmpty())
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (subjectId == null) {
-            if (LocalDesign.current == Design.LIQUID) {
-                LiquidSegmentedTabs(
-                    options = listOf(
-                        "date" to Words.ByDate.text,
-                        "subject" to Words.BySubject.text,
-                        "points" to Words.ToCorrect.text,
-                        "final" to Words.FinalGrades.text
-                    ),
-                    selected = mode,
-                    onSelect = { mode = it },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                // M3E: connected-группа переключателей — выделенный сегмент меняет и форму, и цвет.
-                // customItem вместо toggleableItem: подпись измеряется один раз в покое и
-                // фиксируется через requiredWidth. Иначе анимация enlarge-on-press при нажатии
-                // сжимает соседние сегменты, текст переносится на лишнюю строку и всё дёргается.
-                ButtonGroup(
-                    overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    customItem(
-                        buttonGroupContent = {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            ToggleButton(
-                                checked = mode == "date",
-                                onCheckedChange = { mode = "date" },
-                                interactionSource = interactionSource,
-                                modifier = Modifier
-                                    .animateWidth(interactionSource)
-                                    .weight(1f)
-                            ) {
-                                StableGroupLabel(Words.ByDate.text)
-                            }
-                        },
-                        menuContent = { state ->
-                            DropdownMenuItem(
-                                text = { Text(Words.ByDate.text) },
-                                onClick = {
-                                    mode = "date"
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-                    customItem(
-                        buttonGroupContent = {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            ToggleButton(
-                                checked = mode == "subject",
-                                onCheckedChange = { mode = "subject" },
-                                interactionSource = interactionSource,
-                                modifier = Modifier
-                                    .animateWidth(interactionSource)
-                                    .weight(1f)
-                            ) {
-                                StableGroupLabel(Words.BySubject.text)
-                            }
-                        },
-                        menuContent = { state ->
-                            DropdownMenuItem(
-                                text = { Text(Words.BySubject.text) },
-                                onClick = {
-                                    mode = "subject"
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-                    customItem(
-                        buttonGroupContent = {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            ToggleButton(
-                                checked = mode == "points",
-                                onCheckedChange = { mode = "points" },
-                                interactionSource = interactionSource,
-                                modifier = Modifier
-                                    .animateWidth(interactionSource)
-                                    .weight(1f)
-                            ) {
-                                StableGroupLabel(Words.ToCorrect.text)
-                            }
-                        },
-                        menuContent = { state ->
-                            DropdownMenuItem(
-                                text = { Text(Words.ToCorrect.text) },
-                                onClick = {
-                                    mode = "points"
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-                    customItem(
-                        buttonGroupContent = {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            ToggleButton(
-                                checked = mode == "final",
-                                onCheckedChange = { mode = "final" },
-                                interactionSource = interactionSource,
-                                modifier = Modifier
-                                    .animateWidth(interactionSource)
-                                    .weight(1f)
-                            ) {
-                                StableGroupLabel(Words.FinalGrades.text)
-                            }
-                        },
-                        menuContent = { state ->
-                            DropdownMenuItem(
-                                text = { Text(Words.FinalGrades.text) },
-                                onClick = {
-                                    mode = "final"
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-
-        if (subjectId != null || mode != "final") {
-            var choosingKind by remember { mutableStateOf(false) }
-            var choosingTerm by remember { mutableStateOf(false) }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                GlassFilterChip(weighted, { chooseWeight(!weighted) }, { Text(Words.UseWeights.text) })
-                Box {
-                    TextButton({ choosingKind = true }) { Text(termMode.label.text) }
-                    DropdownMenu(choosingKind, { choosingKind = false }) {
-                        DiaryTermMode.entries.forEach { kind ->
-                            DropdownMenuItem({ Text(kind.label.text) }, { termMode = kind; prefs.terms = kind; selection = "current"; prefs.selectedPeriod = selection; choosingKind = false })
-                        }
-                    }
-                }
-                Box {
-                    TextButton({ choosingTerm = true }) { Text(activeTerm?.title ?: Words.AllItems.text) }
-                    DropdownMenu(choosingTerm, { choosingTerm = false }) {
-                        DropdownMenuItem({ Text(Words.CurrentTerm.text) }, { selection = "current"; prefs.selectedPeriod = selection; choosingTerm = false })
-                        DropdownMenuItem({ Text(Words.AllItems.text) }, { selection = "all"; prefs.selectedPeriod = "all"; choosingTerm = false })
-                        termOptions.forEach { term ->
-                            DropdownMenuItem({ Text(term.title) }, { selection = term.key; prefs.selectedPeriod = term.key; choosingTerm = false })
-                        }
-                    }
-                }
-            }
-        }
+        if (!controlsInList) controls()
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -467,6 +366,9 @@ fun MarksScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
                         ) {
+                            item(key = "marks-controls") { controls() }
+                            item { Text(Words.Subjects.text, Modifier.padding(vertical = 6.dp),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                             items(subjects) { subject ->
                                 SubjectMarksCard(subject, activeTerm, weighted) {
                                     val id = subject.optString("subjectId")
@@ -477,7 +379,7 @@ fun MarksScreen(
                         }
                     }
                 }
-                else -> DateMarksList(marks, weighted, loadedFrom, loadedTo, Modifier.fillMaxSize(), listState, loadingOlder, noMoreOlder, ::loadOlderMarks) { id -> selectedMarkId = id }
+                else -> DateMarksList(marks, weighted, Modifier.fillMaxSize(), listState, loadingOlder, noMoreOlder, ::loadOlderMarks, controls) { id -> selectedMarkId = id }
             }
         }
     }
@@ -493,53 +395,76 @@ fun MarksScreen(
     }
 }
 
-/**
- * Подпись сегмента ButtonGroup с фиксированной шириной.
- *
- * Ширина текста измеряется один раз в покое (до первого нажатия) и дальше не меняется:
- * без этого анимация enlarge-on-press сжимает соседние сегменты, текст переносится на
- * лишнюю строку (буквы прыгают) и высота группы дёргается.
- */
 @Composable
-private fun StableGroupLabel(text: String) {
-    val density = LocalDensity.current
-    var fixedPx by remember(text) { mutableStateOf<Int?>(null) }
-    Text(
-        text = text,
-        modifier = Modifier
-            .onSizeChanged { size ->
-                if (fixedPx == null) fixedPx = size.width
+private fun MarkModeSelector(mode: String, onSelect: (String) -> Unit) {
+    val labels = mapOf("subject" to Words.BySubject.text, "date" to Words.ByDate.text,
+        "points" to Words.ToCorrect.text, "final" to Words.FinalGrades.text)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth / LocalDensity.current.fontScale >= 560.dp) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            labels.keys.chunked(columns).forEach { row ->
+                ConnectedSelector(options = row, selected = mode, onSelect = onSelect, label = labels::getValue,
+                    modifier = Modifier.fillMaxWidth(), itemModifier = { Modifier.testTag("marks-mode-$it") })
             }
-            .then(
-                fixedPx?.let { px -> Modifier.requiredWidth(with(density) { px.toDp() }) }
-                    ?: Modifier
-            )
-    )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MarksFilters(kind: DiaryTermMode, periodLabel: String, terms: List<DiaryPeriod>, weighted: Boolean,
+                         onWeight: (Boolean) -> Unit, onKind: (DiaryTermMode) -> Unit, onTerm: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var chooseKind by remember { mutableStateOf(false) }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box {
+            GlassFilterChip(false, { chooseKind = false; menu = true }, {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(painterResource(R.drawable.ic_nav_schedule), null, Modifier.size(16.dp))
+                    Text(periodLabel)
+                }
+            })
+            DropdownMenu(menu, { menu = false }) {
+                if (chooseKind) DiaryTermMode.entries.forEach { option ->
+                    DropdownMenuItem({ Text(option.label.text) }, { onKind(option); menu = false })
+                } else {
+                    DropdownMenuItem({ Text(Words.CurrentTerm.text) }, { onTerm("current"); menu = false })
+                    DropdownMenuItem({ Text(Words.AllItems.text) }, { onTerm("all"); menu = false })
+                    terms.forEach { term -> DropdownMenuItem({ Text(term.title) }, { onTerm(term.key); menu = false }) }
+                    HorizontalDivider()
+                    DropdownMenuItem({ Text(kind.label.text) }, { chooseKind = true },
+                        trailingIcon = { Icon(painterResource(R.drawable.ic_diary_chevron_right), null) })
+                }
+            }
+        }
+        GlassFilterChip(weighted, { onWeight(!weighted) }, { Text(Words.UseWeights.text) })
+    }
 }
 
 @Composable
 private fun DateMarksList(
     marks: List<JSONObject>,
     weighted: Boolean,
-    from: String,
-    to: String,
     modifier: Modifier = Modifier,
     listState: androidx.compose.foundation.lazy.LazyListState,
     loadingOlder: Boolean,
     noMoreOlder: Boolean,
     onLoadOlder: () -> Unit,
+    controls: @Composable () -> Unit,
     onMarkClick: (String) -> Unit = {}
 ) {
     val grouped = remember(marks) {
         marks.groupBy { it.optString("date") }.entries.sortedByDescending { it.key }
     }
 
-    LaunchedEffect(listState) {
+    val loadMore by rememberUpdatedState(onLoadOlder)
+    LaunchedEffect(listState, loadingOlder, noMoreOlder, marks.size) {
         snapshotFlow { listState.layoutInfo }.collect { info ->
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = info.totalItemsCount
             if (total > 0 && lastVisible >= total - 3 && !loadingOlder && !noMoreOlder) {
-                onLoadOlder()
+                loadMore()
             }
         }
     }
@@ -549,20 +474,7 @@ private fun DateMarksList(
         modifier = modifier,
         contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
     ) {
-        item {
-            Text(
-                MeshCore.dateRangeText(from, to),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(6.dp))
-        }
-        if (marks.isNotEmpty()) {
-            item {
-                MarksCharts(marks, weighted)
-                Spacer(Modifier.height(6.dp))
-            }
-        }
+        item(key = "marks-controls") { controls() }
         if (marks.isEmpty()) {
             item {
                 Box(
@@ -587,6 +499,7 @@ private fun DateMarksList(
                 }
             }
         }
+        if (marks.isNotEmpty()) item { MarksCharts(marks, weighted) }
         if (loadingOlder) {
             item {
                 Box(
@@ -849,7 +762,7 @@ private fun FinalMarksSection(
                         selectedYear?.optString("name")?.takeIf { it.isNotBlank() } ?: Words.SchoolYear.text,
                         maxLines = 1
                     )
-                    Text(" ▾")
+                    Icon(painterResource(R.drawable.ic_diary_chevron_right), null, Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     orderedYears.forEach { year ->
@@ -902,74 +815,80 @@ private fun FinalMarksTable(
     periodColumns: Map<String, String>,
     hasYear: Boolean
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cell = MARK_COLUMN_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val tableWidth = maxOf(maxWidth, 144.dp + cell * (periodColumns.size + if (hasYear) 1 else 0))
+        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+            LazyColumn(
+                modifier = Modifier.width(tableWidth).fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
             ) {
-                Text(
-                    Words.Subject.text,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                periodColumns.values.forEach { label ->
-                    Text(
-                        label,
-                        modifier = Modifier.width(MARK_COLUMN_WIDTH),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            Words.Subject.text,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        periodColumns.values.forEach { label ->
+                            Text(
+                                label,
+                                modifier = Modifier.width(cell),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        if (hasYear) {
+                            Text(
+                                Words.Year.text,
+                                modifier = Modifier.width(cell),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    HorizontalDivider()
                 }
-                if (hasYear) {
-                    Text(
-                        Words.Year.text,
-                        modifier = Modifier.width(MARK_COLUMN_WIDTH),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
+                items(marks) { subject ->
+                    val byKey = subject.periods().associateBy {
+                        it.optString("ordinal").ifBlank { it.optString("name") }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            subject.optString("subjectName").ifBlank { Words.Subject.text },
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        periodColumns.keys.forEach { key ->
+                            FinalMarkCell(cell, byKey[key]?.nullableDouble("value"), byKey[key]?.optString("markText"))
+                        }
+                        if (hasYear) FinalMarkCell(cell, subject.nullableDouble("yearMark"), subject.optString("yearMarkText"))
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
-            HorizontalDivider()
-        }
-        items(marks) { subject ->
-            val byKey = subject.periods().associateBy {
-                it.optString("ordinal").ifBlank { it.optString("name") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    subject.optString("subjectName").ifBlank { Words.Subject.text },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                periodColumns.keys.forEach { key ->
-                    FinalMarkCell(byKey[key]?.nullableDouble("value"), byKey[key]?.optString("markText"))
-                }
-                if (hasYear) FinalMarkCell(subject.nullableDouble("yearMark"), subject.optString("yearMarkText"))
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
     }
 }
 
 @Composable
-private fun FinalMarkCell(value: Double?, label: String?) {
+private fun FinalMarkCell(width: Dp, value: Double?, label: String?) {
     Text(
         if (value != null) formatMark(value) else label?.takeIf { it.isNotBlank() } ?: "—",
-        modifier = Modifier.width(MARK_COLUMN_WIDTH),
+        modifier = Modifier.width(width),
         textAlign = TextAlign.Center,
         color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else markColor(value),
         fontWeight = if (value == null) FontWeight.Normal else FontWeight.Bold,
@@ -1089,8 +1008,7 @@ private fun SubjectMarksCard(subject: JSONObject, term: DiaryPeriod?, weighted: 
         else -> ""
     }
     val details = buildList {
-        average?.let { add(Words.Average(formatMark(it))) }
-        if (count > 0) add(Words.Grades(count))
+        add(Words.Grades(count))
         if (term == null) yearMark?.let { add(Words.YearLabel(it)) }
         fixed?.let { add("${Words.Attested.text} · $it") }
     }.joinToString(" · ") + trend
@@ -1098,19 +1016,18 @@ private fun SubjectMarksCard(subject: JSONObject, term: DiaryPeriod?, weighted: 
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 2.dp)
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     name,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Text(
                     details,
@@ -1119,7 +1036,16 @@ private fun SubjectMarksCard(subject: JSONObject, term: DiaryPeriod?, weighted: 
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val colors = MaterialTheme.colorScheme
+            val high = average != null && average >= 4.5
+            Surface(shape = RoundedCornerShape(13.dp), color = if (high) colors.tertiaryContainer else colors.secondaryContainer,
+                contentColor = if (high) colors.onTertiaryContainer else colors.onSecondaryContainer) {
+                Box(Modifier.widthIn(min = 62.dp).padding(horizontal = 7.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Text(formatMark(average), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Icon(painterResource(R.drawable.ic_diary_chevron_right), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
     }
 }
@@ -1179,7 +1105,7 @@ private fun RowScope.SummaryStat(label: String, value: String) {
 @Composable
 private fun MarkCard(mark: JSONObject, showSubject: Boolean, showDate: Boolean, onClick: () -> Unit = {}) {
     val value = mark.nullableDouble("value")
-    val markText = mark.optString("markText").takeIf { it.isNotBlank() } ?: formatMark(value)
+    val markText = mark.optString("markText").takeIf { it.isNotBlank() && it != "null" } ?: formatMark(value)
     val weight = mark.nullableDouble("weight") ?: 1.0
     val title = if (showSubject) {
         mark.optString("subjectName").ifBlank { Words.Subject.text }
@@ -1214,9 +1140,8 @@ private fun MarkCard(mark: JSONObject, showSubject: Boolean, showDate: Boolean, 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Medium
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
                 if (details.isNotBlank()) {
                     Text(
@@ -1245,7 +1170,27 @@ private fun MarkCard(mark: JSONObject, showSubject: Boolean, showDate: Boolean, 
                 )
             }
             Spacer(Modifier.width(12.dp))
-            WeightedGradeBadge(markText, value, weight)
+            MarksPlaque(markText, value, weight)
+        }
+    }
+}
+
+@Composable
+internal fun MarksPlaque(label: String, value: Double?, weight: Double = 1.0) {
+    val colors = MaterialTheme.colorScheme
+    val (background, foreground) = when {
+        value == null -> colors.surfaceContainerHigh to colors.onSurface
+        value >= 4.5 -> colors.tertiaryContainer to colors.onTertiaryContainer
+        value >= 3.5 -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.errorContainer to colors.onErrorContainer
+    }
+    Surface(shape = RoundedCornerShape(12.dp), color = background, contentColor = foreground) {
+        Row(Modifier.widthIn(min = 48.dp, max = 116.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+            if (weight > 1.0) Text("×${formatWeight(weight)}", Modifier.padding(start = 3.dp),
+                style = MaterialTheme.typography.labelSmall)
         }
     }
 }

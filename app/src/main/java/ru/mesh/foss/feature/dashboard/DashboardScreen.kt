@@ -17,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -123,27 +122,15 @@ internal fun DashboardScreen(client: MeshClient, student: String?, open: (String
                     .format(MeshCore.parseIso(date).time).replaceFirstChar { it.titlecase(locale) } }
                 Text(dateLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf(Words.Today, Words.Tomorrow).forEachIndexed { index, word ->
-                        val second = index == 1
-                        val isSelected = tomorrow == second
-                        val rounded = if (isSelected) 24.dp else 6.dp
-                        val shape = if (second) RoundedCornerShape(rounded, 24.dp, 24.dp, rounded)
-                            else RoundedCornerShape(24.dp, rounded, rounded, 24.dp)
-                        Surface(onClick = { tomorrow = second }, shape = shape,
-                            modifier = Modifier.testTag(if (second) "dashboard-day-next" else "dashboard-day-prev").heightIn(min = 48.dp).semantics { selected = isSelected },
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) {
-                            Row(Modifier.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (isSelected) {
-                                    Icon(painterResource(R.drawable.ic_nav_marks), null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(word.text, style = MaterialTheme.typography.labelLarge, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
-                            }
-                        }
-                        Spacer(Modifier.width(2.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
+                    ConnectedSelector(
+                        options = listOf(false, true),
+                        selected = tomorrow,
+                        onSelect = { tomorrow = it },
+                        label = { if (it) Words.Tomorrow.text else Words.Today.text },
+                        modifier = Modifier.weight(1f),
+                        itemModifier = { Modifier.testTag(if (it) "dashboard-day-next" else "dashboard-day-prev") }
+                    )
+                    Spacer(Modifier.width(8.dp))
                     IconButton(onClick = { retry++ }) { Icon(painterResource(R.drawable.ic_refresh), Words.Refresh.text) }
                 }
             }

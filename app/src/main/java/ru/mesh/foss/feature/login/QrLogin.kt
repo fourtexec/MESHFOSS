@@ -19,8 +19,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
@@ -560,9 +562,8 @@ fun QrLoginPanel(
                 if (value != null) launchBrowser(value) else start()
             },
             enabled = !restoring && !loading && (!running || link != null),
-            shape = if (LocalDesign.current == Design.LIQUID) Liquid.ButtonShape else MaterialTheme.shapes.extraLarge,
-            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 18.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("login-qr-action")
         ) {
             if (restoring || (running && link == null)) {
                 LoadingIndicator(modifier = Modifier.size(22.dp))
@@ -570,10 +571,10 @@ fun QrLoginPanel(
                 Icon(
                     painter = painterResource(R.drawable.ic_qr_code),
                     contentDescription = null,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(22.dp).testTag("login-qr-icon")
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 when {
                     restoring -> Words.RestoringSession.text
@@ -582,7 +583,8 @@ fun QrLoginPanel(
                     link != null -> Words.OpenLink.text
                     else -> Words.BigQrSignInButton.text
                 },
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
             )
         }
 
@@ -626,17 +628,17 @@ fun QrLoginPanel(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton(
                     onClick = { emailDeferred.value?.complete(emailInput) },
                     enabled = emailInput.isNotBlank(),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Text(Words.Confirm.text)
                 }
                 GlassOutlinedButton(
                     onClick = { emailDeferred.value?.complete(null) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Text(Words.Cancel.text)
                 }
