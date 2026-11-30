@@ -118,6 +118,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -1065,6 +1066,16 @@ fun LiquidIconButton(
 }
 
 /**
+ * Итоговое состояние тумблера после жеста: тап (без прохода touch slop) всегда
+ * инвертирует текущее значение, а перетаскивание — прилипает к ближайшему краю.
+ */
+internal fun resolveLiquidToggleSelection(
+    dragged: Boolean,
+    fraction: Float,
+    selected: Boolean
+): Boolean = if (dragged) fraction >= 0.5f else !selected
+
+/**
  * Переключатель из `catalog/components/LiquidToggle.kt` (`Kyant0/AndroidLiquidGlass`):
  * капсула дорожки + хрустальная подвижная капля-бегунок, которая при касании
  * становится прозрачной преломляющей линзой с дисперсией и упруго вытягивается от скорости.
@@ -1085,12 +1096,14 @@ fun LiquidToggle(
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val dragWidth = with(density) { 20f.dp.toPx() }
+    val touchSlop = LocalViewConfiguration.current.touchSlop
     val animationScope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelect by rememberUpdatedState(onSelect)
     var didDrag by remember { mutableStateOf(false) }
+    var dragTravel by remember { mutableFloatStateOf(0f) }
     var fraction by remember { mutableFloatStateOf(if (selected) 1f else 0f) }
-    val dampedDragAnimation = remember(animationScope) {
+    val dampedDragAnimation = remember(animationScope, touchSlop) {
         LiquidDragAnimation(
             animationScope = animationScope,
             initialValue = fraction,
@@ -1100,19 +1113,25 @@ fun LiquidToggle(
             pressedScale = 1.38f,
             onDragStarted = {},
             onDragStopped = {
-                if (didDrag) {
-                    fraction = if (targetValue >= 0.5f) 1f else 0f
-                    currentOnSelect(fraction == 1f)
-                    didDrag = false
-                } else {
-                    fraction = if (currentSelected) 0f else 1f
-                    currentOnSelect(fraction == 1f)
-                }
+                val target = resolveLiquidToggleSelection(
+                    dragged = didDrag,
+                    fraction = fraction,
+                    selected = currentSelected
+                )
+                fraction = if (target) 1f else 0f
+                didDrag = false
+                dragTravel = 0f
+                currentOnSelect(target)
             },
             onDrag = { _, dragAmount ->
-                if (!didDrag) didDrag = dragAmount.x != 0f
-                val delta = dragAmount.x / dragWidth
-                fraction = if (isLtr) (fraction + delta).coerceIn(0f, 1f) else (fraction - delta).coerceIn(0f, 1f)
+                dragTravel += dragAmount.x
+                if (!didDrag) didDrag = abs(dragTravel) > touchSlop
+                // Микродрожание пальца при тапе не считается перетаскиванием:
+                // бегунок начинает ехать только после прохода touch slop.
+                if (didDrag) {
+                    val delta = dragAmount.x / dragWidth
+                    fraction = if (isLtr) (fraction + delta).coerceIn(0f, 1f) else (fraction - delta).coerceIn(0f, 1f)
+                }
             }
         )
     }
@@ -1129,7 +1148,10 @@ fun LiquidToggle(
 
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.5f),
+            .alpha(if (enabled) 1f else 0.5f)
+            .size(64f.dp, 28f.dp)
+            .semantics { role = Role.Switch }
+            .then(if (enabled) dampedDragAnimation.modifier else Modifier),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -1153,8 +1175,6 @@ fun LiquidToggle(
                     scaleX /= 1f - (velocity * 0.75f).coerceIn(-0.2f, 0.2f)
                     scaleY *= 1f - (velocity * 0.25f).coerceIn(-0.2f, 0.2f)
                 }
-                .semantics { role = Role.Switch }
-                .then(if (enabled) dampedDragAnimation.modifier else Modifier)
                 .size(40f.dp, 24f.dp)
                 .outerShadow(Capsule(), Color.Black.copy(alpha = 0.16f), 4.dp, 1.5.dp)
                 .clip(Capsule())

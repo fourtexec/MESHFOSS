@@ -1,0 +1,9 @@
+extends:
+  - recommended
+
+rules:
+  # Портфолио МЭШ реально отвечает на пути с завершающим `/`.
+  no-path-trailing-slash: off
+  # Для справочника достаточно явных ответов 200/302; 4xx описаны общими
+  # компонентами, но не у каждого read-only метода.
+  operation-4xx-response: off

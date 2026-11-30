@@ -2671,41 +2671,6 @@ internal enum class Words(
         "Y %d más",
         "Et %d de plus"
     ),
-    Accounts(
-        "Аккаунты",
-        "Accounts",
-        "Fiókok",
-        "Cuentas",
-        "Comptes"
-    ),
-    AddAccount(
-        "Добавить аккаунт",
-        "Add account",
-        "Fiók hozzáadása",
-        "Añadir cuenta",
-        "Ajouter un compte"
-    ),
-    SwitchAccount(
-        "Переключиться",
-        "Switch to",
-        "Váltás",
-        "Cambiar a",
-        "Basculer vers"
-    ),
-    RemoveAccount(
-        "Удалить аккаунт",
-        "Remove account",
-        "Fiók törlése",
-        "Eliminar cuenta",
-        "Supprimer le compte"
-    ),
-    NoAccountsYet(
-        "Аккаунтов пока нет. Войдите по QR-ссылке или по cookie JSON.",
-        "No accounts yet. Sign in with a QR link or cookie JSON.",
-        "Még nincs fiók. Jelentkezzen be QR-hivatkozással vagy cookie JSON-nal.",
-        "Aún no hay cuentas. Inicie sesión con un enlace QR o JSON de cookies.",
-        "Aucun compte. Connectez-vous avec un lien QR ou un JSON de cookies."
-    ),
     SignInWithCookiesJson(
         "Войти по cookie JSON",
         "Sign in with cookie JSON",

@@ -81,15 +81,7 @@ class MainActivity : FragmentActivity() {
             MeshRankerTheme {
                 val context = LocalContext.current
                 val registry = remember { AccountRegistry(context).also { it.ensureLegacy() } }
-                var scope by remember { mutableStateOf(registry.activeScope()) }
-                // Смена аккаунта пересоздаёт дерево: у каждого свой SessionStore и кэш.
-                key(scope) {
-                    AppRoot(
-                        store = SessionStore(context, scope),
-                        registry = registry,
-                        onSwitchAccount = { scope = registry.activeScope() },
-                    )
-                }
+                AppRoot(store = SessionStore(context, registry.activeScope()))
             }
         }
     }
@@ -177,8 +169,6 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
 @Composable
 fun AppRoot(
     store: SessionStore,
-    registry: AccountRegistry,
-    onSwitchAccount: () -> Unit,
 ) {
     var token by remember { mutableStateOf(store.token ?: "") }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
@@ -189,7 +179,6 @@ fun AppRoot(
     var retryKey by remember { mutableStateOf(0) }
     var loginLoading by remember { mutableStateOf(false) }
     var loginError by remember { mutableStateOf<String?>(null) }
-    var addingAccount by remember { mutableStateOf(false) }
     var previewSession by remember { mutableStateOf(false) }
     var previewProfile by remember { mutableStateOf<JSONObject?>(null) }
     var screen by remember { mutableStateOf(if (store.token != null) "main" else "login") }
@@ -271,7 +260,6 @@ fun AppRoot(
     /** Вход в автономный предпросмотр интерфейса (включая Liquid Glass) без аккаунта. */
     fun enterPreview() {
         previewSession = true
-        addingAccount = false
         bootError = null
         booting = false
         loginError = null
@@ -283,17 +271,9 @@ fun AppRoot(
         }
     }
 
-    /** Экран входа без очистки текущего аккаунта — для добавления ещё одного. */
-    fun showLogin(addAccount: Boolean = false) {
-        addingAccount = addAccount
-        screen = "login"
-        bootError = null
-        loginError = null
-    }
-
     /**
      * Вход по JSON-кукам (например `mos_cookies.json`): обновляем токен по cookie
-     * и создаём отдельный аккаунт со своим токеном, кэшем и куками.
+     * и сохраняем его в текущую сессию вместе с кэшем и куками.
      */
     fun loginWithCookies(raw: String) {
         loginLoading = true
@@ -324,24 +304,15 @@ fun AppRoot(
                 if (studentId == null || personId == null) {
                     throw MeshCore.MeshError(Words.NoStudentFoundSignInAsAParent.text, "no-student")
                 }
-                val id = CookieJson.accountKey(freshCookieJson)
-                val label = jar["user_login"]?.takeIf { it.isNotBlank() }
-                    ?: jar["login"]?.takeIf { it.isNotBlank() }
-                    ?: jar["obr_id"]?.takeIf { it.isNotBlank() }
-                    ?: id.take(8)
-                val accountStore = SessionStore(context, AccountRegistry.scopeFor(id))
-                accountStore.authCookies = freshCookieJson
-                accountStore.save(
-                    tokenValue,
-                    studentId,
-                    studentId,
-                    personId,
-                    prof.optJSONObject("parent")?.optString("parentName")
-                        ?: prof.optJSONObject("parent")?.optString("name"),
-                    child.optString("name"),
-                )
-                registry.add(id, label)
-                onSwitchAccount()
+                store.authCookies = freshCookieJson
+                store.token = tokenValue
+                client.token = tokenValue
+                token = tokenValue
+                if (!applyProfile(prof)) {
+                    throw MeshCore.MeshError(Words.NoStudentFoundSignInAsAParent.text, "no-student")
+                }
+                loginError = null
+                screen = "main"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -468,7 +439,6 @@ fun AppRoot(
                             )
                         }
                         bootError = null
-                        addingAccount = false
                         screen = "main"
                     } catch (e: CancellationException) {
                         throw e
@@ -483,7 +453,7 @@ fun AppRoot(
             error = loginError,
             onLoginCookies = { raw -> loginWithCookies(raw) },
             onPreview = { enterPreview() },
-            restoreSession = !addingAccount
+            restoreSession = true
         )
 
         !previewSession && booting -> BootScreen()
@@ -500,11 +470,8 @@ fun AppRoot(
             profile = if (previewSession) previewProfile else profile,
             personId = if (previewSession) PreviewMockInterceptor.PREVIEW_PERSON_ID else activePersonId,
             studentId = if (previewSession) PreviewMockInterceptor.PREVIEW_STUDENT_ID else activeStudentId,
-            registry = registry,
             isPreview = previewSession,
-            onLogout = { logout() },
-            onAddAccount = { showLogin(addAccount = true) },
-            onSwitchAccount = onSwitchAccount
+            onLogout = { logout() }
         )
     }
 }
@@ -564,11 +531,8 @@ fun MainScaffold(
     profile: JSONObject?,
     personId: String?,
     studentId: String?,
-    registry: AccountRegistry,
     isPreview: Boolean = false,
     onLogout: () -> Unit,
-    onAddAccount: () -> Unit,
-    onSwitchAccount: () -> Unit,
 ) {
     var currentTab by remember { mutableStateOf("ranking") }
     var olympiadAttemptOpen by remember { mutableStateOf(false) }
@@ -589,8 +553,6 @@ fun MainScaffold(
     var marksSubjectName by remember { mutableStateOf<String?>(null) }
     var homeworkTarget by remember { mutableStateOf<HomeworkTarget?>(null) }
     var showMore by remember { mutableStateOf(false) }
-    var showAccounts by remember { mutableStateOf(false) }
-    var accountsVersion by remember { mutableIntStateOf(0) }
     var editNav by remember { mutableStateOf(false) }
     var navLayout by remember { mutableStateOf(NavTabs.load(hapticContext)) }
     fun applyNav(next: NavLayout) {
@@ -788,35 +750,6 @@ fun MainScaffold(
                     onSelect = ::onBottomSelect
                 )
             }
-        },
-        floatingActionButton = {
-            AnimatedVisibility(
-                visible = currentTab == "schedule",
-                enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.6f) +
-                    fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = scaleOut(MaterialTheme.motionScheme.defaultSpatialSpec(), targetScale = 0.6f) +
-                    fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())
-            ) {
-                ExtendedFloatingActionButton(
-                    modifier = when {
-                        liquid -> Modifier.liquidChromeGlass(Liquid.ButtonShape, tint = MaterialTheme.colorScheme.primary, elevation = 14.dp)
-                        plainDock -> Modifier.padding(bottom = dockClearance)
-                        else -> Modifier
-                    },
-                    containerColor = if (liquid) Color.Transparent else FloatingActionButtonDefaults.containerColor,
-                    contentColor = if (liquid) MaterialTheme.colorScheme.onBackground else contentColorFor(FloatingActionButtonDefaults.containerColor),
-                    elevation = if (liquid) FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp) else FloatingActionButtonDefaults.elevation(),
-                    shape = if (liquid) Liquid.ButtonShape else FloatingActionButtonDefaults.extendedFabShape,
-                    text = { Text(Words.Meals.text) },
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_nav_food),
-                            contentDescription = null
-                        )
-                    },
-                    onClick = { navigateTo(NavState(tab = "food")) }
-                )
-            }
         }
     ) { padding ->
         val layoutDir = LocalLayoutDirection.current
@@ -917,8 +850,7 @@ fun MainScaffold(
                         client,
                         studentId,
                         personId = personId,
-                        onHomeworkClick = { navigateTo(NavState(tab = "homeworks", target = it)) },
-                        onFoodClick = { navigateTo(NavState(tab = "food")) }
+                        onHomeworkClick = { navigateTo(NavState(tab = "homeworks", target = it)) }
                     )
                     "attendance" -> AttendanceScreen(client, studentId, personId)
                     "moskvenok" -> MoskvenokScreen(store)
@@ -1041,7 +973,6 @@ fun MainScaffold(
                         } else {
                             MoreSheetContent(
                                 keys = navLayout.more,
-                                onAccounts = { showAccounts = true },
                                 onEditTabs = { editNav = true },
                                 onOpen = { key ->
                                     showMore = false
@@ -1054,72 +985,6 @@ fun MainScaffold(
                 }
             }
         }
-    }
-
-    if (showAccounts) {
-        val list = remember(accountsVersion) { registry.accounts() }
-        val active = registry.activeId()
-        AlertDialog(
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.dialogGlass(),
-            containerColor = Color.Transparent,
-            onDismissRequest = { showAccounts = false },
-            title = { Text(Words.Accounts.text) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (list.isEmpty()) {
-                        Text(
-                            Words.NoAccountsYet.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    list.forEach { account ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                account.label + if (account.id == active) " •" else "",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (account.id != active) {
-                                TextButton(onClick = {
-                                    registry.setActive(account.id)
-                                    showAccounts = false
-                                    onSwitchAccount()
-                                }) {
-                                    Text(Words.SwitchAccount.text)
-                                }
-                            }
-                            IconButton(onClick = {
-                                registry.remove(account.id)
-                                if (account.id == active) {
-                                    showAccounts = false
-                                    onSwitchAccount()
-                                } else {
-                                    accountsVersion++
-                                }
-                            }) {
-                                Text("×", style = MaterialTheme.typography.titleLarge)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showAccounts = false
-                    onAddAccount()
-                }) {
-                    Text(Words.AddAccount.text)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAccounts = false }) { Text(Words.Close.text) }
-            }
-        )
     }
 }
 
@@ -1233,11 +1098,9 @@ private fun MeshFloatingDock(
 @Composable
 private fun MoreSheetContent(
     keys: List<String>,
-    onAccounts: () -> Unit,
     onEditTabs: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    val liquid = LocalDesign.current == Design.LIQUID
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = Words.More.text,
@@ -1245,26 +1108,13 @@ private fun MoreSheetContent(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        GlassTonalButton(
+            onClick = onEditTabs,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            GlassTonalButton(
-                onClick = onAccounts,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("◉")
-                Spacer(Modifier.width(6.dp))
-                Text(Words.Accounts.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            GlassTonalButton(
-                onClick = onEditTabs,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("✎")
-                Spacer(Modifier.width(6.dp))
-                Text(Words.EditTabs.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text("✎")
+            Spacer(Modifier.width(6.dp))
+            Text(Words.EditTabs.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(14.dp))
         keys.chunked(2).forEach { row ->

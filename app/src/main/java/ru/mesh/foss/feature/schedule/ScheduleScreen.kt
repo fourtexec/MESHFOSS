@@ -37,7 +37,6 @@ fun ScheduleScreen(
     studentId: String?,
     personId: String? = null,
     onHomeworkClick: (HomeworkTarget) -> Unit = {},
-    onFoodClick: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(studentId != null) }

@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.mesh.foss.ui.Design
 import ru.mesh.foss.ui.LiquidGlassEngine
+import ru.mesh.foss.ui.resolveLiquidToggleSelection
 
 /**
  * JVM-тесты интеграции Kyant0/AndroidLiquidGlass и выбора дизайна по умолчанию.
@@ -60,6 +61,24 @@ class LiquidGlassTest {
         assertFalse(LiquidGlassEngine.useKyant(sdkInt = 30, previewEnabled = false, hasBackdrop = true))
         assertFalse(LiquidGlassEngine.useKyant(sdkInt = 33, previewEnabled = true, hasBackdrop = true))
         assertFalse(LiquidGlassEngine.useKyant(sdkInt = 33, previewEnabled = false, hasBackdrop = false))
+    }
+
+    @Test
+    fun liquidToggleTapAlwaysInvertsCurrentValue() {
+        assertTrue(resolveLiquidToggleSelection(dragged = false, fraction = 0f, selected = false))
+        assertFalse(resolveLiquidToggleSelection(dragged = false, fraction = 1f, selected = true))
+        // Даже если палец слегка сдвинул бегунок, но touch slop не пройден —
+        // это тап, а не перетаскивание.
+        assertTrue(resolveLiquidToggleSelection(dragged = false, fraction = 0.2f, selected = false))
+        assertFalse(resolveLiquidToggleSelection(dragged = false, fraction = 0.8f, selected = true))
+    }
+
+    @Test
+    fun liquidToggleDragSettlesToNearestSide() {
+        assertTrue(resolveLiquidToggleSelection(dragged = true, fraction = 0.5f, selected = false))
+        assertTrue(resolveLiquidToggleSelection(dragged = true, fraction = 0.9f, selected = false))
+        assertFalse(resolveLiquidToggleSelection(dragged = true, fraction = 0.49f, selected = true))
+        assertFalse(resolveLiquidToggleSelection(dragged = true, fraction = 0f, selected = true))
     }
 
     @Test
