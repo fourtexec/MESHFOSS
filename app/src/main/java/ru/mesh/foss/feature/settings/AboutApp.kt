@@ -8,6 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +22,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Brush
@@ -31,6 +41,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -49,16 +61,43 @@ import kotlin.math.sin
 internal fun AboutApp() {
     val taps = remember { VersionTaps() }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    fun versionTap(uptime: Long) {
+        if (taps.tap(uptime)) expanded = true
+    }
     val links = LocalUriHandler.current
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             ExpressiveSectionHeader(title = Words.AboutApp.text)
-            Text(
-                Words.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                modifier = Modifier.fillMaxWidth().clickable { if (taps.tap(SystemClock.elapsedRealtime())) expanded = true }
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        onClick { versionTap(SystemClock.uptimeMillis()); true }
+                    }
+                    .onKeyEvent { event ->
+                        if (event.key !in listOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)) false
+                        else {
+                            if (event.type == KeyEventType.KeyUp) versionTap(SystemClock.uptimeMillis())
+                            true
+                        }
+                    }
+                    .focusable()
+                    .pointerInput(taps) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val up = waitForUpOrCancellation()
+                            if (up != null && (up.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                                up.consume()
+                                versionTap(up.uptimeMillis)
+                            }
+                        }
+                    }
                     .padding(vertical = 12.dp),
-                style = MaterialTheme.typography.bodyLarge
-            )
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(Words.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    style = MaterialTheme.typography.bodyLarge)
+            }
             Text(
                 Words.ExpressiveCredit.text,
                 style = MaterialTheme.typography.bodySmall,

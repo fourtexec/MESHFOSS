@@ -230,8 +230,10 @@ class PhoneDemoTest {
         clickText(Words.Application.text)
         val build = Words.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
         data(build)
-        visible(hasText(build) and hasClickAction()).performTouchInput {
-            repeat(7) {
+        val versionRow = visible(hasText(build) and hasClickAction())
+        val touchBounds = versionRow.fetchSemanticsNode().boundsInRoot
+        repeat(7) {
+            versionRow.performTouchInput {
                 down(center)
                 advanceEventTime(65L)
                 up()
@@ -239,7 +241,15 @@ class PhoneDemoTest {
             }
         }
         val panelRoot = hasTestTag("build-artwork")
-        visible(panelRoot)
+        try {
+            visible(panelRoot)
+        } catch (error: AssertionError) {
+            val dockHit = ui.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { node ->
+                SemanticsProperties.TestTag in node.config && node.config[SemanticsProperties.TestTag].startsWith("nav-") &&
+                    node.boundsInRoot.contains(touchBounds.center)
+            }
+            throw AssertionError("Version row bounds=$touchBounds, navigation overlaps its centre=$dockHit", error)
+        }
         visible(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(panelRoot))
         val change = SemanticsMatcher("colour action") {
             SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == Words.ChangeColors.text
