@@ -3,7 +3,10 @@ package ru.mesh.foss
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -89,6 +92,34 @@ class PhoneDemoTest {
 
     private fun back() {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        ui.waitForIdle()
+    }
+
+    private fun tapVersionOnDevice(row: SemanticsNodeInteraction) {
+        val centre = row.fetchSemanticsNode().boundsInWindow.center
+        val (x, y) = ui.runOnIdle {
+            val decor = ui.activity.window.decorView
+            val screenOrigin = IntArray(2).also(decor::getLocationOnScreen)
+            val windowOrigin = IntArray(2).also(decor::getLocationInWindow)
+            (centre.x + screenOrigin[0] - windowOrigin[0]) to (centre.y + screenOrigin[1] - windowOrigin[1])
+        }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun deliver(timeDown: Long, action: Int) {
+            val event = MotionEvent.obtain(timeDown, SystemClock.uptimeMillis(), action, x, y, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue("Android did not deliver the touch event", automation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+        repeat(7) { index ->
+            val down = SystemClock.uptimeMillis()
+            deliver(down, MotionEvent.ACTION_DOWN)
+            SystemClock.sleep(65)
+            deliver(down, MotionEvent.ACTION_UP)
+            if (index < 6) SystemClock.sleep(90)
+        }
         ui.waitForIdle()
     }
 
@@ -232,29 +263,28 @@ class PhoneDemoTest {
         data(build)
         val versionRow = visible(hasText(build) and hasClickAction())
         val touchBounds = versionRow.fetchSemanticsNode().boundsInRoot
-        repeat(7) {
-            versionRow.performTouchInput {
-                down(center)
-                advanceEventTime(65L)
-                up()
-                advanceEventTime(90L)
-            }
-        }
+        tapVersionOnDevice(versionRow)
         val panelRoot = hasTestTag("build-artwork")
+        fun unmerged(matcher: SemanticsMatcher) =
+            ui.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         try {
-            visible(panelRoot)
-        } catch (error: AssertionError) {
+            ui.waitUntil(timeoutMillis = 10_000) { unmerged(panelRoot) }
+        } catch (error: ComposeTimeoutException) {
             val dockHit = ui.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { node ->
                 SemanticsProperties.TestTag in node.config && node.config[SemanticsProperties.TestTag].startsWith("nav-") &&
                     node.boundsInRoot.contains(touchBounds.center)
             }
-            throw AssertionError("Version row bounds=$touchBounds, navigation overlaps its centre=$dockHit", error)
+            throw AssertionError("Version row=$touchBounds, dockOverlap=$dockHit, " +
+                "settings=${unmerged(hasTestTag("screen-settings"))}, close=${unmerged(hasText(Words.Close.text))}, " +
+                "dialog=${unmerged(isDialog())}, mergedPanel=${exists(panelRoot)}", error)
         }
-        visible(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(panelRoot))
+        ui.onNode(panelRoot, useUnmergedTree = true).assertIsDisplayed()
+        ui.onNode(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(panelRoot),
+            useUnmergedTree = true).assertIsDisplayed()
         val change = SemanticsMatcher("colour action") {
             SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == Words.ChangeColors.text
         }
-        val panel = visible(change and hasAnyAncestor(panelRoot))
+        val panel = ui.onNode(change and hasAnyAncestor(panelRoot), useUnmergedTree = true).assertIsDisplayed()
         fun colours() = panel.captureToImage().toPixelMap().let { pixels ->
             (2..6).flatMap { x -> (2..6).map { y -> pixels[pixels.width * x / 8, pixels.height * y / 8] } }
         }
@@ -263,7 +293,7 @@ class PhoneDemoTest {
         ui.waitForIdle()
         if (initial != null) assertTrue("The display should respond to a tap", colours() != initial)
         clickText(Words.Close.text)
-        ui.onNode(panelRoot).assertDoesNotExist()
+        ui.onNode(panelRoot, useUnmergedTree = true).assertDoesNotExist()
         data(build)
         data(Words.ExpressiveCredit.text)
         back()
