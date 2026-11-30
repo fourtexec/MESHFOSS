@@ -96,7 +96,7 @@ internal fun BuildInformationHost(content: @Composable (MutableState<VersionTaps
 }
 
 @Composable
-private fun VersionArtwork(close: () -> Unit) {
+private fun VersionArtwork(onDismiss: () -> Unit) {
     var position by rememberSaveable { mutableIntStateOf(0) }
     val resolver = LocalContext.current.contentResolver
     val reducedMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -169,7 +169,7 @@ private fun VersionArtwork(close: () -> Unit) {
                             quadraticBezierTo(w * 0.14f, -r * 0.27f, w * 0.33f, -r * 0.21f)
                             lineTo(w * 0.33f, r * 0.18f)
                             quadraticBezierTo(w * 0.13f, r * 0.12f, 0f, r * 0.23f)
-                            close()
+                            this.close()
                         }
                         drawPath(page, if (side > 0) paper else lerp(paper, accent, 0.16f))
                         repeat(3) { line ->
@@ -185,7 +185,7 @@ private fun VersionArtwork(close: () -> Unit) {
                 drawSpark(Offset(r * 0.26f, -r * 0.37f), r * 0.065f, paper)
             }
         }
-        TextButton(onClick = close, shape = CircleShape,
+        TextButton(onClick = onDismiss, shape = CircleShape,
             modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
             Text(Words.Close.text)
         }
