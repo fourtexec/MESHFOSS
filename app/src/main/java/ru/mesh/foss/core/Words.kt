@@ -8,6 +8,7 @@ internal enum class Words(
     private val es: String,
     private val fr: String
 ) {
+    ExpressivePalette("Сирень · системная", "Lilac · system", "Orgona · rendszer", "Lila · sistema", "Lilas · système"),
     AboutApp("О приложении", "About the app", "Az alkalmazásról", "Acerca de la aplicación", "À propos de l’application"),
     AppBuild("Версия %1\$s · Сборка %2\$d", "Version %1\$s · Build %2\$d", "Verzió %1\$s · Build %2\$d", "Versión %1\$s · Compilación %2\$d", "Version %1\$s · Build %2\$d"),
     ChangeColors("Сменить цвета", "Change colors", "Színek váltása", "Cambiar colores", "Changer les couleurs"),
@@ -1777,11 +1778,11 @@ internal enum class Words(
         "Connexion par lien QR"
     ),
     QrSignInDescription(
-        "МЭШ создаст одноразовую ссылку и откроет её в браузере. Войдите там и вернитесь в приложение — оно завершит вход само.",
-        "MESH creates a one-time link and opens it in your browser. Sign in there and return to the app; it will finish signing in automatically.",
-        "A MESH egyszeri hivatkozást készít, és megnyitja a böngészőben. Jelentkezzen be ott, majd térjen vissza az alkalmazásba — a belépés automatikusan befejeződik.",
-        "MESH creará un enlace de un solo uso y lo abrirá en el navegador. Inicia sesión allí y vuelve a la aplicación; el acceso terminará automáticamente.",
-        "MESH crée un lien à usage unique et l’ouvre dans le navigateur. Connectez-vous-y puis revenez dans l’application ; la connexion se terminera automatiquement."
+        "Отсканируйте QR-код телефоном и подтвердите вход в МЭШ. На этом устройстве можно открыть одноразовую ссылку.",
+        "Scan the QR code with your phone and confirm in MESH. You can also open the one-time link on this device.",
+        "Olvassa be a QR-kódot a telefonjával, és erősítse meg a belépést a MESH-ben. Az egyszeri hivatkozás ezen az eszközön is megnyitható.",
+        "Escanea el código QR con tu teléfono y confirma en MESH. También puedes abrir el enlace de un solo uso en este dispositivo.",
+        "Scannez le QR code avec votre téléphone et confirmez dans MESH. Le lien à usage unique peut aussi être ouvert sur cet appareil."
     ),
     SignInInBrowserAndReturn(
         "Войдите через браузер и вернитесь в приложение — вход завершится автоматически.",

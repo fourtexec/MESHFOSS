@@ -40,7 +40,7 @@ import java.util.Calendar
 
 private data class DiaryRow(
     val title: String, val subtitle: String, val badge: String = "",
-    val start: Int? = null, val end: Int? = null, val open: () -> Unit
+    val start: Int? = null, val end: Int? = null, val times: String = "", val room: String = "", val open: () -> Unit
 )
 private data class DiarySection(val rows: List<DiaryRow>? = null, val error: String? = null)
 
@@ -80,7 +80,7 @@ internal fun DashboardScreen(client: MeshClient, student: String?, open: (String
             val times = listOf(begin, end).filter(String::isNotBlank).joinToString("–")
             val room = it.optString("room").takeUnless { value -> value == "null" }.orEmpty()
             DiaryRow(it.optString("subject"), listOf(times, room).filter(String::isNotBlank).joinToString(" · "),
-                start = WidgetUpdater.minutesOfDay(begin), end = WidgetUpdater.minutesOfDay(end)) { openSchedule(date) }
+                start = WidgetUpdater.minutesOfDay(begin), end = WidgetUpdater.minutesOfDay(end), times = times, room = room) { openSchedule(date) }
         }.sortedBy { it.start ?: Int.MAX_VALUE }
     }
     val homework = loadSection(client, student, date, refresh, enabled) {
@@ -160,25 +160,42 @@ internal fun DashboardScreen(client: MeshClient, student: String?, open: (String
                 val title = lesson?.title ?: if (lessons.isEmpty()) Words.NoLessons.text else Words.WidgetLessonsOver.text
                 val shape = MaterialTheme.shapes.extraLargeIncreased
                 val colors = MaterialTheme.colorScheme
+                val liquid = LocalDesign.current == Design.LIQUID
+                val ink = if (liquid) colors.onSurface else colors.onPrimaryContainer
                 GlassCard(Modifier.fillMaxWidth().clip(shape).testTag("dashboard-next-lesson")
                     .clickable(role = Role.Button) { if (schedule.error != null) retry++ else openSchedule(date) },
                     shape = shape, tint = colors.primaryContainer) {
-                    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            val ink = if (LocalDesign.current == Design.LIQUID) colors.onSurface else colors.onPrimaryContainer
-                            Text(label.text, style = MaterialTheme.typography.labelLarge, color = ink)
-                            when {
-                                schedule.error != null -> Text(schedule.error + " · " + Words.Retry.text, color = ink)
-                                schedule.rows == null -> LoadingIndicator()
-                                else -> {
-                                    Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = ink)
-                                    if (!lesson?.subtitle.isNullOrBlank()) Text(lesson!!.subtitle, style = MaterialTheme.typography.bodyMedium, color = ink)
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(20.dp)) {
+                        val flowerSize = if (maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f) 62.dp else 92.dp
+                        Row(Modifier.fillMaxWidth().heightIn(min = 128.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(Modifier.clip(RoundedCornerShape(50)).background(colors.surface.copy(alpha = 0.45f))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(painterResource(R.drawable.ic_diary_school), null, Modifier.size(15.dp), tint = ink)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(label.text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = ink)
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                when {
+                                    schedule.error != null -> Text(schedule.error + " · " + Words.Retry.text, color = ink)
+                                    schedule.rows == null -> LoadingIndicator()
+                                    else -> {
+                                        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = ink)
+                                        if (lesson != null && lesson.times.isNotBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(painterResource(R.drawable.ic_diary_schedule), null, Modifier.size(16.dp), tint = ink)
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(lesson.times, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
+                                            }
+                                        }
+                                        if (lesson != null && lesson.room.isNotBlank()) Text(lesson.room, style = MaterialTheme.typography.bodySmall, color = ink)
+                                    }
                                 }
                             }
+                            Spacer(Modifier.width(10.dp))
+                            ShapedPainterIcon(diarySubjectIcon(lesson?.title.orEmpty()), colors.primary,
+                                if (liquid) ink else colors.onPrimary, size = flowerSize, polygon = MaterialShapes.Cookie9Sided)
                         }
-                        Spacer(Modifier.width(8.dp))
-                        ShapedPainterIcon(R.drawable.ic_nav_schedule, colors.primary, colors.onPrimary,
-                            size = 68.dp, polygon = MaterialShapes.Flower)
                     }
                 }
             }
@@ -215,19 +232,45 @@ private fun DiaryListRow(key: String, row: DiaryRow, index: Int, count: Int) {
     GlassCard(Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = row.open),
         shape = shape, tint = colors.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (row.badge.isNotBlank()) {
-                Box(Modifier.size(44.dp).clip(shapeForSeed(row.title).toShape()).background(colors.tertiaryContainer),
-                    contentAlignment = Alignment.Center) {
-                    Text(row.badge, color = colors.onTertiaryContainer, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-            } else ShapedPainterIcon(NavTabs.icon(key), colors.secondaryContainer, colors.onSecondaryContainer,
-                size = 42.dp, polygon = shapeForSeed(row.title))
+            val subjectRow = key == "marks" || key == "homeworks" || key == "schedule"
+            val icon = if (subjectRow) diarySubjectIcon(row.title) else NavTabs.icon(key)
+            val (surface, content) = when (icon) {
+                R.drawable.ic_diary_functions, R.drawable.ic_diary_eco, R.drawable.ic_diary_bolt -> colors.tertiaryContainer to colors.onTertiaryContainer
+                R.drawable.ic_diary_menu_book, R.drawable.ic_diary_account_balance -> colors.secondaryContainer to colors.onSecondaryContainer
+                else -> colors.primaryContainer to colors.onPrimaryContainer
+            }
+            ShapedPainterIcon(icon, surface, if (LocalDesign.current == Design.LIQUID) colors.onSurfaceVariant else content,
+                size = 40.dp, polygon = shapeForSeed(row.title))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (row.subtitle.isNotBlank()) Text(row.subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
+            Spacer(Modifier.width(8.dp))
+            if (row.badge.isNotBlank()) {
+                val high = row.badge.startsWith("5")
+                Box(Modifier.defaultMinSize(minWidth = 34.dp, minHeight = 34.dp)
+                    .clip(RoundedCornerShape(11.dp)).background(if (high) colors.tertiaryContainer else colors.secondaryContainer)
+                    .padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                    Text(row.badge, color = if (high) colors.onTertiaryContainer else colors.onSecondaryContainer,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            } else Icon(painterResource(R.drawable.ic_diary_chevron_right), null,
+                modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
+    }
+}
+
+private fun diarySubjectIcon(subject: String): Int {
+    val name = subject.lowercase(java.util.Locale.ROOT)
+    return when {
+        "геометр" in name || "черчен" in name || "geometr" in name -> R.drawable.ic_diary_architecture
+        "математ" in name || "алгебр" in name || "math" in name || "algebra" in name -> R.drawable.ic_diary_functions
+        "биолог" in name || "biolog" in name -> R.drawable.ic_diary_eco
+        "физик" in name || "physic" in name -> R.drawable.ic_diary_bolt
+        "истори" in name || "общество" in name || "history" in name -> R.drawable.ic_diary_account_balance
+        "литератур" in name || "язык" in name || "literat" in name -> R.drawable.ic_diary_menu_book
+        else -> R.drawable.ic_diary_school
     }
 }

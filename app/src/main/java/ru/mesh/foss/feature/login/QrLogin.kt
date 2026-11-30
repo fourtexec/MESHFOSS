@@ -9,7 +9,8 @@ import ru.mesh.foss.R
 import ru.mesh.foss.app.MainActivity
 
 import android.content.Intent
-import android.content.res.Configuration
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,11 +19,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -326,6 +325,7 @@ private class QrLoginClient {
             val link = data?.optString("link").orEmpty()
             when (state.observe(command, link, System.currentTimeMillis())) {
                 QrAction.SHOW -> {
+                    if (!SchoolSignInUrl.canOpenQr(link)) throw QrException(Words.SignInNotConfirmedTryAgain.text)
                     onLink(link)
                     onStatus(Words.OpenTheLinkAndApproveSignInIn.text)
                 }
@@ -416,12 +416,18 @@ fun QrLoginPanel(
     val context = LocalContext.current
     var running by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf<String?>(null) }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     LaunchedEffect(link) { onLink(link) }
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var awaitingEmail by remember { mutableStateOf(false) }
     var emailInput by remember { mutableStateOf("") }
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, running) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val protect = running && window != null && window.attributes.flags and flag == 0
+        if (protect) window?.addFlags(flag)
+        onDispose { if (protect) window?.clearFlags(flag) }
+    }
     val emailDeferred = remember { mutableStateOf<CompletableDeferred<String?>?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var restoring by remember { mutableStateOf(false) }
@@ -432,10 +438,6 @@ fun QrLoginPanel(
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value)))
         }.isSuccess
         if (!opened) error = Words.CouldNotOpenLink.text
-    }
-
-    fun openLinkNow(value: String) {
-        launchBrowser(value)
     }
 
     fun cancel() {
@@ -464,8 +466,7 @@ fun QrLoginPanel(
                     timeoutMs = 300_000,
                     onLink = { value ->
                         link = value
-                        status = Words.SignInInBrowserAndReturn.text
-
+                        status = Words.OpenTheLinkAndApproveSignInIn.text
                     },
                     onStatus = { status = it },
                     onEmailCodeRequired = {
@@ -556,7 +557,7 @@ fun QrLoginPanel(
         GlassButton(
             onClick = {
                 val value = link
-                if (value != null) openLinkNow(value) else start()
+                if (value != null) launchBrowser(value) else start()
             },
             enabled = !restoring && !loading && (!running || link != null),
             shape = if (LocalDesign.current == Design.LIQUID) Liquid.ButtonShape else MaterialTheme.shapes.extraLarge,
@@ -587,31 +588,12 @@ fun QrLoginPanel(
 
         link?.let { value ->
             Spacer(Modifier.height(10.dp))
-            if (landscape) {
-                // На горизонтальном экране QR рядом со ссылкой, а не в инструментах.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.weight(1f).clickable { openLinkNow(value) }
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    QrCodeImage(value, size = 104.dp)
-                }
-            } else {
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable { openLinkNow(value) }
-                )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                QrCodeImage(value, size = 200.dp, description = Words.QrLinkCodeHint.text)
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                Words.SignInInBrowserAndReturn.text,
+                status.ifBlank { Words.OpenTheLinkAndApproveSignInIn.text },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

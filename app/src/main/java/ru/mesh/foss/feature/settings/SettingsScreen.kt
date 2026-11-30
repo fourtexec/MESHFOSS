@@ -59,7 +59,9 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
     // глобально через CompositionLocal из MeshRankerTheme.
     val prefs = remember(context) { context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE) }
     val applyTheme = LocalAppTheme.current
-    var theme by remember { mutableStateOf(prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID) }
+    var savedTheme by remember { mutableStateOf(prefs.getString("theme_id", null)) }
+    val theme = AppTheme.resolvedId(savedTheme, LocalDesign.current)
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     var customName by remember { mutableStateOf(prefs.getString("custom_theme_name", "") ?: "") }
     var customColors by remember {
         mutableStateOf(prefs.getString("theme_colors", "67E8F9,071923,102A3A") ?: "67E8F9,071923,102A3A")
@@ -155,11 +157,11 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         pair.forEach { id ->
                                             val selected = theme == id
-                                            val palette = if (id == "dynamic") MaterialTheme.colorScheme else AppTheme.colors(id, customColors)
+                                            val palette = if (id == "dynamic") MaterialTheme.colorScheme else AppTheme.colors(id, customColors, systemDark)
                                             Row(
                                                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
                                                     .selectionPane(MaterialTheme.shapes.medium, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                                                    .selectable(selected, role = Role.RadioButton) { theme = id; applyTheme(id) }
+                                                    .selectable(selected, role = Role.RadioButton) { savedTheme = id; applyTheme(id) }
                                                     .padding(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {

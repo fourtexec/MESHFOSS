@@ -92,10 +92,11 @@ class MainActivity : FragmentActivity() {
 fun MeshRankerTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE) }
-    var themeId by remember { mutableStateOf(prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID) }
+    var savedTheme by remember { mutableStateOf(prefs.getString("theme_id", null)) }
     var themeColors by remember { mutableStateOf(prefs.getString("theme_colors", null)) }
     var design by remember { mutableStateOf(Design.migrate(prefs)) }
     var appearance by remember(prefs) { mutableStateOf(Appearance.load(prefs)) }
+    val themeId = AppTheme.resolvedId(savedTheme, design)
     val liquid = design == Design.LIQUID
     val language = UiLanguage.code
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -110,7 +111,7 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
                 AppTheme.colors(if (dark) AppTheme.DEFAULT_ID else "light", null)
             }
         } else {
-            AppTheme.colors(themeId, themeColors)
+            AppTheme.colors(themeId, themeColors, dark)
         }
     }
     // Material 3 Expressive shapes: базовые токены + «увеличенные» выраженные скругления.
@@ -130,7 +131,7 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
     }
 
     val applyTheme: (String) -> Unit = { id ->
-        themeId = id
+        savedTheme = id
         prefs.edit().putString("theme_id", id).apply()
         // Перечитываем пользовательские цвета: их могли изменить в настройках.
         themeColors = prefs.getString("theme_colors", null)

@@ -53,6 +53,9 @@ class CookieRefreshTest {
         assertTrue(safe.host("https://login.mos.ru/sps/") == "login.mos.ru")
         listOf("http://school.mos.ru", "https://school.mos.ru.example.org",
             "https://school.mos.ru:444", "https://name@school.mos.ru").forEach { assertNull(safe.host(it)) }
+        assertTrue(safe.canOpenQr("https://school.mos.ru/"))
+        assertFalse(safe.canOpenQr("https://mos.ru.example.org/"))
+        assertFalse(safe.canOpenQr("intent://activity"))
         assertFalse(CookieRefresh.isCallbackUrl("https://example.org/v3/auth/sudir/callback?code=example"))
     }
 
