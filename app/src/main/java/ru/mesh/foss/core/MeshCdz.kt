@@ -6,29 +6,9 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * ЦДЗ — цифровые домашние задания МЭШ (тесты Библиотеки МЭШ, «Облако Знаний» и т. п.).
- *
- * Протокол описан в docs/mesh-cdz-api.md:
- *  - §5 `POST /api/family/materials/v1/additional_materials` — расширенные карточки;
- *  - §6 `GET /api/lrs/v2/results` — выполнено / баллы / ссылка на результат;
- *  - §7 `GET /api/ej/partners/v1/homeworks/launch` — одноразовая ссылка запуска.
- *
- * Файл не зависит от Android: только org.json и java.* — покрыт JVM-тестами.
- */
+/** Классификация материалов домашнего задания и отображение результатов из LRS. */
 object MeshCdz {
-
-    /** `work_type` в LRS и в JWT запуска: 1 = домашнее задание. */
     const val WORK_TYPE_HOMEWORK = "1"
-
-    /** Назначение материала в запросе additional_materials. */
-    const val PURPOSE_HOME = "for_home"
-
-    /** Ключ настройки «открывать ЦДЗ в нативном решателе». */
-    const val PREF_IN_APP = "cdz_in_app"
-
-    /** Нативное ЦДЗ — стабильный режим, включённый по умолчанию. */
-    const val IN_APP_DEFAULT = true
 
     const val TYPE_FIZIKON = "fizikon_module"
     const val TYPE_TEST_TASK = "test_task_binding"
@@ -37,10 +17,7 @@ object MeshCdz {
     private val KNOWN_TYPES = setOf(TYPE_FIZIKON, TYPE_TEST_TASK, TYPE_TEST_SPEC)
     private val ATTACHMENT_TYPES = setOf("attachment", "attachments", "file", "files")
 
-    /**
-     * Является ли материал ЦДЗ — то есть запускается через launch с контекстом ДЗ
-     * и имеет статус выполнения в LRS. Файлы-вложения ЦДЗ не считаются.
-     */
+    /** Серверная классификация материала в дневнике. */
     fun isCdz(material: JSONObject): Boolean {
         val type = material.optString("type").lowercase(Locale.US)
         if (type in ATTACHMENT_TYPES) return false
@@ -49,6 +26,23 @@ object MeshCdz {
             material.optString("selected_mode").equals("execute", ignoreCase = true) ||
             material.optInt("action_id") == 1
     }
+
+    /** Only ordinary homework entries support attachments and manual completion. */
+    fun ordinaryEntry(homework: JSONObject): String? {
+        val materials = homework.optJSONArray("materials") ?: return null
+        for (i in 0 until materials.length()) {
+            val material = materials.optJSONObject(i) ?: return null
+            if (material.optBoolean("isCdz") || material.optString("type").lowercase(Locale.US) in KNOWN_TYPES ||
+                material.optString("selectedMode").equals("execute", true) || material.optInt("actionId") == 1) return null
+        }
+        return homework.optString("entryStudentId").takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    /** Only server-classified media may use the mobile media viewer. */
+    fun isViewableMedia(material: JSONObject): Boolean =
+        !material.optBoolean("isCdz") && material.optString("type").lowercase(Locale.US) in
+            setOf("atomic_object", "video", "video_file") && !material.optString("selectedMode").equals("execute", true) &&
+            material.optInt("actionId") != 1
 
     /**
      * Подпись типа как в веб-дневнике («Самостоятельная работа», «Задание»,
@@ -59,91 +53,6 @@ object MeshCdz {
         TYPE_TEST_TASK -> Words.CdzTask.text
         TYPE_TEST_SPEC -> Words.CdzThematicTest.text
         else -> fallback?.trim().orEmpty()
-    }
-
-    /** Открытие материала «Облака Знаний» сразу запускает таймер работы (§8). */
-    fun startsTimer(type: String?): Boolean = type.equals(TYPE_FIZIKON, ignoreCase = true)
-
-    // ------------------------------------------------- §5 additional_materials --
-
-    /**
-     * Тело `POST additional_materials`. [entryStudentId] — `homework_entry_student_id`
-     * (не `homework_entry_id`!), [materials] — нормализованные материалы ДЗ.
-     */
-    fun additionalMaterialsBody(entryStudentId: String, materials: List<JSONObject>): JSONObject {
-        val list = JSONArray()
-        val entry: Any = entryStudentId.toLongOrNull() ?: entryStudentId
-        materials.forEach { material ->
-            val uuid = material.optString("uuid").ifBlank { material.optString("materialId") }
-            if (uuid.isBlank()) return@forEach
-            list.put(
-                JSONObject()
-                    .put("uuid", uuid)
-                    .put("purpose", PURPOSE_HOME)
-                    .put(
-                        "selected_mode",
-                        material.optString("selectedMode")
-                            .ifBlank { material.optString("selected_mode") }
-                            .ifBlank { "execute" }
-                    )
-                    .put("homework_entry_student_id", entry)
-            )
-        }
-        return JSONObject().put("materials", list)
-    }
-
-    /**
-     * Ответ additional_materials → карточки по `uuid`.
-     * Порядок в ответе может не совпадать с порядком в ДЗ, поэтому — словарь.
-     */
-    fun normalizeAdditionalMaterials(json: JSONObject?): Map<String, JSONObject> {
-        val result = linkedMapOf<String, JSONObject>()
-        val groups = json?.optJSONArray("additional_materials") ?: return result
-        for (i in 0 until groups.length()) {
-            val purpose = groups.optJSONObject(i) ?: continue
-            val materialGroups = purpose.optJSONArray("material_groups") ?: continue
-            for (j in 0 until materialGroups.length()) {
-                val group = materialGroups.optJSONObject(j) ?: continue
-                val materials = group.optJSONArray("materials") ?: continue
-                for (k in 0 until materials.length()) {
-                    val material = materials.optJSONObject(k) ?: continue
-                    val uuid = material.optString("uuid")
-                    if (uuid.isBlank()) continue
-                    result[uuid] = normalizeExtendedMaterial(material)
-                }
-            }
-        }
-        return result
-    }
-
-    private fun normalizeExtendedMaterial(material: JSONObject): JSONObject {
-        var viewUrl = ""
-        var launchUrl = ""
-        val urls = material.optJSONArray("urls") ?: JSONArray()
-        for (i in 0 until urls.length()) {
-            val entry = urls.optJSONObject(i) ?: continue
-            val url = entry.optString("url").trim()
-            // МЭШ кладёт строку "null" вместо отсутствующей ссылки.
-            if (url.isBlank() || url == "null") continue
-            when (entry.optString("type")) {
-                "view" -> viewUrl = url
-                "launch" -> launchUrl = url
-            }
-        }
-        val partner = material.optJSONObject("partner") ?: material.optJSONObject("publishing_house")
-        val type = material.optString("type")
-        return JSONObject()
-            .put("uuid", material.optString("uuid"))
-            .put("type", type)
-            .put("typeName", typeLabel(type, material.optString("type_name")))
-            .put("title", MeshCore.asString(material.opt("title")))
-            .put("description", MeshCore.asString(material.opt("description")).trim())
-            .put("actionName", material.optString("action_name"))
-            .put("partnerName", partner?.optString("name").orEmpty())
-            .put("partnerIcon", partner?.optString("icon_url").orEmpty().let { if (it == "null") "" else it })
-            // Ссылки без контекста: для справки, но НЕ для прохождения (§5, §12.5).
-            .put("viewUrl", viewUrl)
-            .put("launchUrl", launchUrl)
     }
 
     // ------------------------------------------------------------------ §6 LRS --

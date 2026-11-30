@@ -1,8 +1,6 @@
 package ru.mesh.foss
 
 import ru.mesh.foss.feature.cdz.cdzAbsoluteUrl
-import ru.mesh.foss.feature.cdz.gridAnswer
-import ru.mesh.foss.feature.cdz.hasAnswer
 import ru.mesh.foss.feature.cdz.hasVisibleAnswer
 import ru.mesh.foss.feature.cdz.isInlineChoice
 import ru.mesh.foss.feature.cdz.parseGrid
@@ -11,7 +9,6 @@ import ru.mesh.foss.feature.cdz.parseInlineChoices
 import ru.mesh.foss.feature.cdz.parseOptions
 import ru.mesh.foss.feature.cdz.parseTable
 import ru.mesh.foss.feature.cdz.parseTableValues
-import ru.mesh.foss.feature.cdz.tableAnswer
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -123,7 +120,7 @@ class CdzTableTest {
     }
 
     @Test
-    fun `answer table round trips through user cells`() {
+    fun `answer table reads server result cells`() {
         val payload = JSONObject().put(
             "cells",
             JSONObject().put(
@@ -137,15 +134,6 @@ class CdzTableTest {
         assertEquals("3", values[1 to 0])
         assertEquals("1", values[1 to 1])
 
-        val saved = tableAnswer("answer/table", values)
-        assertTrue(hasAnswer(saved))
-        assertEquals(
-            "3",
-            saved.getJSONObject("cells")
-                .getJSONObject("1")
-                .getJSONArray("0")
-                .getString(0)
-        )
     }
 
     @Test
@@ -154,6 +142,8 @@ class CdzTableTest {
         assertFalse(hasVisibleAnswer(JSONObject().put("ids", JSONArray())))
         assertFalse(hasVisibleAnswer(JSONObject().put("match", JSONObject())))
         assertFalse(hasVisibleAnswer(JSONObject().put("cells", JSONArray())))
+        assertFalse(hasVisibleAnswer(JSONObject("""{"cells":[{"option_id":null}]}""")))
+        assertFalse(hasVisibleAnswer(JSONObject("""{"string":null,"number":null}""")))
         assertFalse(
             hasVisibleAnswer(
                 JSONObject().put(
@@ -233,8 +223,7 @@ class CdzTableTest {
     }
 
     @Test
-    fun `answer grid round trips selected option ids`() {
-        val grid = parseGrid(gridQuestion())
+    fun `answer grid reads selected option ids from the server`() {
         val payload = JSONObject().put(
             "cells",
             JSONArray()
@@ -257,15 +246,6 @@ class CdzTableTest {
         assertEquals(listOf("first-grow"), values[2 to 1]?.optionIds)
         assertEquals(listOf("second-less"), values[2 to 2]?.optionIds)
 
-        val saved = gridAnswer("answer/grid", values, grid)
-        assertTrue(hasAnswer(saved))
-        assertTrue(hasVisibleAnswer(saved))
-        val cells = saved.getJSONArray("cells")
-        assertEquals(2, cells.length())
-        assertEquals(2, cells.getJSONObject(0).getInt("row"))
-        assertEquals(1, cells.getJSONObject(0).getInt("column"))
-        assertEquals("first-grow", cells.getJSONObject(0).getString("option_id"))
-        assertEquals("cell-input/single-select", cells.getJSONObject(0).getString("input_type"))
     }
 
     private fun gridQuestion(): JSONObject {

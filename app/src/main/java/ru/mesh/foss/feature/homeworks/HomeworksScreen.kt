@@ -2,6 +2,7 @@
 
 package ru.mesh.foss.feature.homeworks
 
+import ru.mesh.foss.feature.settings.LocalDiaryRefresh
 import ru.mesh.foss.app.CdzNativeActivity
 import ru.mesh.foss.app.CdzVideoActivity
 
@@ -10,13 +11,17 @@ import ru.mesh.foss.data.*
 import ru.mesh.foss.ui.*
 import ru.mesh.foss.R
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -29,7 +34,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -45,9 +49,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import org.json.JSONObject
 import java.util.Locale
@@ -74,43 +75,38 @@ fun HomeworksScreen(
     var selectedDate by remember { mutableStateOf(MeshCore.defaultHomeworkDate()) }
     // due — домашнее задание к уроку выбранного дня (как в дневнике);
     // assigned — по дате, когда его задали.
-    var mode by remember { mutableStateOf("due") }
+    var mode by rememberSaveable { mutableStateOf(HomeworkFilter.DUE) }
+    var hideDone by remember(store) { mutableStateOf(store.diary.hideDone) }
     var focusIndex by remember { mutableStateOf<Int?>(null) }
-    var launchingMaterialId by remember { mutableStateOf<String?>(null) }
     // Локальные (оптимистичные) отметки «выполнено»: entryStudentId → сделано.
     var doneOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var savingDone by remember { mutableStateOf<Set<String>>(emptySet()) }
     // ЦДЗ: homeworkEntryId → { uuid: карточка + result } (docs/mesh-cdz-api.md §5–6).
     var cdzInfo by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var cdzLoading by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // ДЗ, чьё ЦДЗ открыли последним: при возврате в приложение перечитываем статус.
-    var cdzReturnEntry by remember { mutableStateOf<String?>(null) }
-    // Подтверждение запуска материала с таймером («Облако Знаний»).
-    var confirmLaunch by remember { mutableStateOf<Triple<String, JSONObject, Boolean>?>(null) }
     val cdzLimiter = remember { Semaphore(3) }
-    val prefs = remember(context) { context.getSharedPreferences("mesh_settings", Context.MODE_PRIVATE) }
     val from = MeshCore.addDays(selectedDate, -45)
     val to = MeshCore.addDays(selectedDate, 45)
 
-    fun load() {
+    var reload by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(studentId, from, to, reload, LocalDiaryRefresh.current) {
         if (studentId.isNullOrBlank()) {
             loading = false
             refreshing = false
-            return
+            return@LaunchedEffect
         }
         loading = true
         error = null
-        scope.launch {
-            try {
-                homeworks = withContext(Dispatchers.IO) { client.getHomeworks(studentId, from, to) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = MeshCore.describeError(e)
-            } finally {
-                loading = false
-                refreshing = false
-            }
+        try {
+            homeworks = withContext(Dispatchers.IO) { client.getHomeworks(studentId, from, to) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = MeshCore.describeError(e)
+        } finally {
+            loading = false
+            refreshing = false
         }
     }
 
@@ -138,86 +134,16 @@ fun HomeworksScreen(
         }
     }
 
-    /**
-     * Запуск материала. ЦДЗ открываем только через одноразовую ссылку
-     * `partners/v1/homeworks/launch` (§7): прямые ссылки без контекста ДЗ
-     * не засчитываются. Ссылку не кэшируем — для каждого открытия новая.
-     */
-    fun launchMaterial(
-        homeworkEntryId: String,
-        material: JSONObject,
-        forceBrowser: Boolean = false
-    ) {
-        val materialId = material.optString("uuid")
-            .ifBlank { material.optString("materialId") }
-            .trim()
-        val directUrl = material.optString("url").trim()
-        val viaLaunch = homeworkEntryId.isNotBlank() && materialId.isNotBlank() &&
-            (material.optBoolean("isCdz") || directUrl.isBlank())
-        if (!viaLaunch) {
-            openUrl(uriHandler, directUrl, context)
-            return
-        }
-        launchingMaterialId = materialId
-        scope.launch {
-            try {
-                val url = withContext(Dispatchers.IO) {
-                    client.launchHomeworkMaterial(homeworkEntryId, materialId)
-                }
-                val nativeMode = prefs.getBoolean(
-                    MeshCdz.PREF_IN_APP,
-                    MeshCdz.IN_APP_DEFAULT,
-                )
-                MeshLog.log(
-                    "CDZ",
-                    "launch: нативный режим=$nativeMode url=${url.substringBefore('?').take(160)}"
-                )
-                cdzReturnEntry = homeworkEntryId
-                // Видео-атомы и фото открываются в нативном просмотрщике:
-                // в launch-ссылке у них нет /exam/challenge/. Игры и прочие
-                // материалы так открывать нельзя — их launch-ссылка тоже может
-                // содержать /cms/materials/<uuid>/launch.
-                val mediaMaterialId = cmsMaterialId(url)
-                if (!forceBrowser && mediaMaterialId != null && isMediaMaterial(material)) {
-                    context.startActivity(
-                        CdzVideoActivity.intent(
-                            context = context,
-                            materialId = mediaMaterialId,
-                            title = material.optString("title"),
-                            browserUrl = url,
-                        )
-                    )
-                } else if (!forceBrowser && material.optBoolean("isCdz") &&
-                    isChallengeLaunch(url) &&
-                    nativeMode
-                ) {
-                    context.startActivity(
-                        CdzNativeActivity.intent(context, url, material.optString("title"))
-                    )
-                } else {
-                    openUrl(uriHandler, url, context)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MeshLog.error("CDZ", e)
-                Toast.makeText(context, MeshCore.describeError(e), Toast.LENGTH_LONG).show()
-            } finally {
-                launchingMaterialId = null
-            }
-        }
-    }
-
-    fun openMaterial(
-        homeworkEntryId: String,
-        material: JSONObject,
-        forceBrowser: Boolean = false
-    ) {
-        // «Облако Знаний» запускает таймер сразу при открытии — спрашиваем (§8, §12.6).
-        if (material.optBoolean("isCdz") && MeshCdz.startsTimer(material.optString("type"))) {
-            confirmLaunch = Triple(homeworkEntryId, material, forceBrowser)
-        } else {
-            launchMaterial(homeworkEntryId, material, forceBrowser)
+    fun openMaterial(material: JSONObject) {
+        if (material.optBoolean("isCdz")) return
+        val url = material.optString("url")
+        val media = if (MeshCdz.isViewableMedia(material)) {
+            cmsMaterialId(url) ?: material.optString("atomicId").ifBlank { material.optString("uuid") }
+        } else null
+        if (!media.isNullOrBlank()) {
+            context.startActivity(CdzVideoActivity.intent(context, media, material.optString("title"), url.takeIf { it.isNotBlank() }))
+        } else if (url.startsWith("https://")) {
+            openUrl(uriHandler, url, context)
         }
     }
 
@@ -225,17 +151,14 @@ fun HomeworksScreen(
     // при ошибке откатываем и показываем сообщение.
     fun toggleDone(homework: JSONObject, target: Boolean) {
         val entryId = homework.optString("entryStudentId").ifBlank { homework.optString("id") }
-        if (entryId.isBlank()) return
-        val type = homework.optString("entryType").ifBlank { "OO" }
+        if (MeshCdz.ordinaryEntry(homework) == null) return
         val previous = doneOverrides[entryId] ?: homework.optBoolean("isDone")
         if (previous == target) return
         doneOverrides = doneOverrides + (entryId to target)
         savingDone = savingDone + entryId
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { client.setHomeworkDone(entryId, type, target) }
-            } catch (e: CancellationException) {
-                throw e
+                withContext(Dispatchers.IO) { check(client.setOrdinaryHomeworkDone(homework, target)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -247,70 +170,49 @@ fun HomeworksScreen(
         }
     }
 
-    LaunchedEffect(studentId, selectedDate) { load() }
-
-    // Возврат из окна ЦДЗ или браузера: результат мог появиться в LRS.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val entry = cdzReturnEntry
-                if (entry != null) {
-                    cdzReturnEntry = null
-                    homeworks.firstOrNull { it.optString("homeworkEntryId") == entry }
-                        ?.let { loadCdz(it, force = true) }
+    var pickerEntry by rememberSaveable(studentId) { mutableStateOf<String?>(null) }
+    var uploading by remember(studentId) { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val entry = pickerEntry
+        pickerEntry = null
+        val assignment = homeworks.firstOrNull { entry != null && MeshCdz.ordinaryEntry(it) == entry }
+        if (assignment != null && uri != null) {
+            uploading = entry
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { client.attachHomework(assignment, homeworkAttachment(context.contentResolver, uri)) }
+                    Toast.makeText(context, Words.WorkAttached.text, Toast.LENGTH_SHORT).show()
+                    reload++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(context, MeshCore.describeError(e), Toast.LENGTH_LONG).show()
+                } finally {
+                    uploading = null
                 }
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    confirmLaunch?.let { (entryId, material, browser) ->
-        AlertDialog(
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.dialogGlass(),
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            onDismissRequest = { confirmLaunch = null },
-            title = { Text(Words.CdzTimerTitle.text) },
-            text = {
-                Column {
-                    Text(
-                        material.optString("title"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(Words.CdzTimerWarning.text, style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {
-                LiquidModalScope {
-                    GlassButton(onClick = {
-                        confirmLaunch = null
-                        launchMaterial(entryId, material, forceBrowser = browser)
-                    }) { Text(Words.CdzBegin.text) }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmLaunch = null }) { Text(Words.Cancel.text) }
-            }
-        )
     }
 
     LaunchedEffect(target) {
         val destination = target ?: return@LaunchedEffect
-        if (mode != "due") mode = "due"
+        mode = HomeworkFilter.DUE
         if (selectedDate != destination.date) selectedDate = destination.date
     }
 
-    val filtered = remember(homeworks, mode, selectedDate) {
+    val filtered = remember(homeworks, mode, selectedDate, doneOverrides, hideDone, target) {
+        val linked = target?.let { dest ->
+            val sameDay = homeworks.filter { it.optString("dueDate") == dest.date }
+            sameDay.getOrNull(findHomeworkIndex(sameDay, dest))
+        }
         homeworks
             .filter { h ->
-                val day = if (mode == "assigned") h.optString("assignedOn") else h.optString("dueDate")
-                day == selectedDate
+                val id = h.optString("entryStudentId").ifBlank { h.optString("id") }
+                val done = doneOverrides[id] ?: h.optBoolean("isDone")
+                mode.matches(selectedDate, h.optString("dueDate"), h.optString("assignedOn"), done, hasCdz(h),
+                    hideDone = hideDone && h !== linked)
             }
-            .sortedWith(compareBy({ it.optString("subjectName") }, { it.optString("dueDate") }))
+            .sortedWith(compareBy({ it.optString("dueDate") }, { it.optString("subjectName") }))
     }
 
     LaunchedEffect(target, selectedDate, loading, filtered) {
@@ -343,34 +245,15 @@ fun HomeworksScreen(
             onDateSelected = { selectedDate = it }
         )
         Spacer(Modifier.height(6.dp))
-        if (LocalDesign.current == Design.LIQUID) {
-            LiquidSegmentedTabs(
-                options = listOf(
-                    "due" to Words.DueOnDate.text,
-                    "assigned" to Words.Assigned.text
-                ),
-                selected = mode,
-                onSelect = { mode = it }
-            )
-        } else {
-            // M3E: connected-группа переключателей вместо SegmentedButton.
-            ButtonGroup(
-                overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                toggleableItem(
-                    checked = mode == "due",
-                    label = Words.DueOnDate.text,
-                    onCheckedChange = { mode = "due" },
-                    weight = 1f
-                )
-                toggleableItem(
-                    checked = mode == "assigned",
-                    label = Words.Assigned.text,
-                    onCheckedChange = { mode = "assigned" },
-                    weight = 1f
-                )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            GlassFilterChip(hideDone, { hideDone = !hideDone; store.diary.hideDone = hideDone }, { Text(Words.HideFinished.text) })
+            HomeworkFilter.entries.forEach { filter ->
+                GlassFilterChip(mode == filter, { mode = filter }, { Text(filter.label.text) })
             }
+            GlassFilterChip(false, {
+                selectedDate = MeshCore.defaultHomeworkDate()
+                mode = HomeworkFilter.DUE
+            }, { Text(Words.Tomorrow.text) })
         }
         Spacer(Modifier.height(4.dp))
 
@@ -391,18 +274,22 @@ fun HomeworksScreen(
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(8.dp))
-                    GlassButton(onClick = { load() }) { Text(Words.Retry.text) }
+                    GlassButton(onClick = { reload++ }) { Text(Words.Retry.text) }
                 }
             }
             filtered.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (mode == "due") Words.NoHomeworkDueToday.text else Words.NoHomeworkAssignedOnThisDay.text)
+                    Text(when (mode) {
+                        HomeworkFilter.DUE -> Words.NoHomeworkDueToday.text
+                        HomeworkFilter.ASSIGNED -> Words.NoHomeworkAssignedOnThisDay.text
+                        else -> Words.NoData.text
+                    })
                 }
             }
             else -> {
                 PullToRefreshBox(
                     isRefreshing = refreshing,
-                    onRefresh = { refreshing = true; load() },
+                    onRefresh = { refreshing = true; reload++ },
                     modifier = Modifier.weight(1f)
                 ) {
                 LazyColumn(
@@ -413,21 +300,20 @@ fun HomeworksScreen(
                     itemsIndexed(filtered) { index, h ->
                         val entryId = h.optString("entryStudentId").ifBlank { h.optString("id") }
                         val homeworkEntryId = h.optString("homeworkEntryId")
-                        LaunchedEffect(homeworkEntryId, personId) { loadCdz(h) }
+                        LaunchedEffect(homeworkEntryId, personId, reload) { loadCdz(h, force = reload > 0) }
                         HomeworkCard(
                             h = h,
                             uriHandler = uriHandler,
                             context = context,
                             highlighted = focusIndex == index,
                             dimmed = focusIndex != null && focusIndex != index,
-                            launchingMaterialId = launchingMaterialId,
-                            onOpenMaterial = { entry, material ->
-                                openMaterial(entry, material)
-                            },
-                            onOpenInBrowser = { entry, material ->
-                                openMaterial(entry, material, forceBrowser = true)
-                            },
+                            onOpenMaterial = ::openMaterial,
                             isDone = doneOverrides[entryId] ?: h.optBoolean("isDone"),
+                            onAttach = MeshCdz.ordinaryEntry(h)?.takeUnless { client.previewMode }?.let { entry -> {
+                                pickerEntry = entry
+                                picker.launch(arrayOf("*/*"))
+                            } },
+                            canAttach = uploading == null && pickerEntry == null,
                             savingDone = entryId.isNotBlank() && entryId in savingDone,
                             onToggleDone = { target -> toggleDone(h, target) },
                             cdz = cdzInfo[homeworkEntryId],
@@ -437,8 +323,6 @@ fun HomeworksScreen(
                                     context.startActivity(
                                         CdzNativeActivity.intent(context, url, Words.CdzResult.text)
                                     )
-                                } else {
-                                    openUrl(uriHandler, url, context)
                                 }
                             }
                         )
@@ -458,12 +342,12 @@ private fun HomeworkCard(
     context: Context,
     highlighted: Boolean,
     dimmed: Boolean,
-    launchingMaterialId: String?,
-    onOpenMaterial: (String, JSONObject) -> Unit,
-    onOpenInBrowser: (String, JSONObject) -> Unit,
+    onOpenMaterial: (JSONObject) -> Unit,
     isDone: Boolean,
     savingDone: Boolean,
     onToggleDone: (Boolean) -> Unit,
+    onAttach: (() -> Unit)?,
+    canAttach: Boolean,
     cdz: JSONObject? = null,
     cdzLoading: Boolean = false,
     onOpenResult: (String) -> Unit = {}
@@ -503,7 +387,7 @@ private fun HomeworkCard(
                 Checkbox(
                     checked = isDone,
                     onCheckedChange = { onToggleDone(it) },
-                    enabled = !savingDone
+                    enabled = !savingDone && MeshCdz.ordinaryEntry(h) != null
                 )
                 Spacer(Modifier.width(4.dp))
                 val subjectName = h.optString("subjectName").ifBlank { Words.Assignment.text }
@@ -518,7 +402,8 @@ private fun HomeworkCard(
                 }
                 if (due != null) {
                     Text(
-                        Words.Due(MeshCore.dateShort(due)),
+                        Words.Due(h.optString("dueAt").takeIf { it.isNotBlank() && it != "null" }
+                            ?.let { ru.mesh.foss.feature.marks.markDateTime(it) } ?: MeshCore.dateShort(due)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -602,17 +487,18 @@ private fun HomeworkCard(
                             material = material,
                             extended = cdz?.optJSONObject(uuid),
                             statusLoading = cdzLoading && material.optBoolean("isCdz"),
-                            canLaunch = (homeworkEntryId.isNotBlank() && uuid.isNotBlank()) ||
-                                material.optString("url").isNotBlank(),
-                            opening = launchingMaterialId != null && launchingMaterialId == uuid,
-                            onOpen = { onOpenMaterial(homeworkEntryId, material) },
-                            onOpenInBrowser = { onOpenInBrowser(homeworkEntryId, material) },
+                            canLaunch = !material.optBoolean("isCdz") && (material.optString("url").isNotBlank() ||
+                                (isMediaMaterial(material) && (uuid.isNotBlank() || material.optString("atomicId").isNotBlank()))),
+                            onOpen = { onOpenMaterial(material) },
                             onOpenResult = onOpenResult
                         )
                     }
                 }
             }
 
+            if (onAttach != null) {
+                GlassOutlinedButton(onClick = onAttach, enabled = canAttach) { Text(Words.AttachWork.text) }
+            }
             if (attachments != null && attachments.length() > 0) {
                 Spacer(Modifier.height(8.dp))
                 Text(Words.Files.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -699,14 +585,6 @@ private fun cmsMaterialId(launchUrl: String): String? {
     return CmsMaterialUrl.find(activity ?: launchUrl)?.groupValues?.getOrNull(1)
 }
 
-/** Нативное прохождение умеет только `/exam/challenge/...`, не игры и не CMS-атомы. */
-private fun isChallengeLaunch(launchUrl: String): Boolean {
-    val activity = runCatching {
-        Uri.parse(launchUrl).getQueryParameter("activity_url")
-    }.getOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-    return (activity ?: launchUrl).contains("/exam/challenge/")
-}
-
 private fun hasCdz(homework: JSONObject): Boolean {
     val materials = homework.optJSONArray("materials") ?: return false
     return (0 until materials.length()).any { materials.optJSONObject(it)?.optBoolean("isCdz") == true }
@@ -716,14 +594,7 @@ private fun hasCdz(homework: JSONObject): Boolean {
  * Видео-атомы (`atomic_object`) приходят в ДЗ без `isCdz` и без прямой ссылки.
  * Для них primary-действие — «Смотреть», а launch уходит в нативный плеер.
  */
-private fun isMediaMaterial(material: JSONObject): Boolean {
-    val type = material.optString("type").lowercase(Locale.US)
-    val typeName = material.optString("typeName").lowercase(Locale.ROOT)
-    return type == "atomic_object" ||
-        type.contains("video") ||
-        typeName.contains("видео") ||
-        typeName.contains("video")
-}
+private fun isMediaMaterial(material: JSONObject): Boolean = MeshCdz.isViewableMedia(material)
 
 /**
  * `atomic_object` — это не только видео: в ДЗ так приходят фото, таблицы и
@@ -742,9 +613,7 @@ private fun CdzMaterialRow(
     extended: JSONObject?,
     statusLoading: Boolean,
     canLaunch: Boolean,
-    opening: Boolean,
     onOpen: () -> Unit,
-    onOpenInBrowser: () -> Unit,
     onOpenResult: (String) -> Unit
 ) {
     val isCdz = material.optBoolean("isCdz")
@@ -758,20 +627,9 @@ private fun CdzMaterialRow(
     val description = extended?.optString("description").orEmpty().trim()
     val result = extended?.optJSONObject("result")
     val done = result?.optBoolean("done") == true
-    val resultUrl = result?.optString("resultUrl").orEmpty()
-    val rawAction = material.optString("actionName").trim()
+    val resultUrl = result?.optString("resultUrl").orEmpty().takeIf { CdzNativeActivity.isResultUrl(it) }.orEmpty()
     val isVideo = isVideoMaterial(material)
-    val action = if (isVideo) {
-        Words.CdzWatch.text
-    } else if (
-        rawAction.isBlank() ||
-        rawAction.equals("Пройти", ignoreCase = true) ||
-        rawAction.equals("Start", ignoreCase = true)
-    ) {
-        Words.CdzStart.text
-    } else {
-        rawAction
-    }
+    val action = if (isVideo) Words.CdzWatch.text else Words.Open.text
     val scheme = MaterialTheme.colorScheme
     val isLiquid = LocalDesign.current == Design.LIQUID
     val itemShape = RoundedCornerShape(14.dp)
@@ -854,31 +712,14 @@ private fun CdzMaterialRow(
                     if (canLaunch) {
                         GlassIconButton(
                             onClick = onOpen,
-                            enabled = !opening,
                             tonal = true,
                         ) {
-                            if (opening) {
-                                LoadingIndicator(modifier = Modifier.size(18.dp))
-                            } else {
-                                Icon(
+                            Icon(
                                     painter = painterResource(
                                         if (isVideo) R.drawable.ic_watch else R.drawable.ic_open_material
                                     ),
                                     contentDescription = action,
                                 )
-                            }
-                        }
-                    }
-                    if (canLaunch && isCdz) {
-                        GlassIconButton(
-                            onClick = onOpenInBrowser,
-                            enabled = !opening,
-                            tonal = false,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_browser),
-                                contentDescription = Words.CdzBrowser.text,
-                            )
                         }
                     }
                     if (resultUrl.isNotBlank()) {

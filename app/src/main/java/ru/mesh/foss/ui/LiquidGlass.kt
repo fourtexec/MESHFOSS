@@ -309,7 +309,7 @@ private val LocalLiquidBackdrop = staticCompositionLocalOf<LiquidBackdropSource?
  * скроллируемого контента [contentBackdrop] в [chromeBackdrop] (для плавающих панелей и линзы).
  */
 @Composable
-fun LiquidBackdrop(content: @Composable () -> Unit) {
+fun LiquidBackdrop(background: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val dark = Liquid.isDark(scheme.background)
     val kyantActive = LiquidGlassEngine.supportsBackdrop(Build.VERSION.SDK_INT) && !LiquidPreview.enabled
@@ -446,7 +446,7 @@ fun LiquidBackdrop(content: @Composable () -> Unit) {
                         drawPath(ribbonDiagonal, ribbonBrushC, style = ribbonStrokeMid)
                     }
                 }
-        )
+        ) { background() }
         CompositionLocalProvider(
             LocalKyantBackdrop provides bgBackdrop,
             LocalKyantContentBackdrop provides contentBackdrop,

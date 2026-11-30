@@ -2,6 +2,7 @@
 
 package ru.mesh.foss.feature.ranking
 
+import ru.mesh.foss.feature.settings.LocalDiaryRefresh
 import ru.mesh.foss.core.*
 import ru.mesh.foss.data.*
 import ru.mesh.foss.ui.*
@@ -128,7 +129,7 @@ fun RankingScreen(
         }
     }
 
-    LaunchedEffect(personId, date, selectedSubject, period) { load(monthlyMode) }
+    LaunchedEffect(personId, date, selectedSubject, period, LocalDiaryRefresh.current) { load(monthlyMode) }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         if (isGeneral) {

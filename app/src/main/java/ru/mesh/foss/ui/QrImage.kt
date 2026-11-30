@@ -11,12 +11,12 @@ import androidx.compose.ui.unit.dp
 
 /** QR-изображение строки (одноразовой ссылки входа), если её удалось закодировать. */
 @Composable
-fun QrCodeImage(payload: String, size: Dp = 120.dp) {
+fun QrCodeImage(payload: String, size: Dp = 120.dp, description: String = payload) {
     val bitmap = remember(payload) { encodeQrBitmap(payload) }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
-            contentDescription = payload,
+            contentDescription = description,
             modifier = Modifier.size(size),
         )
     }

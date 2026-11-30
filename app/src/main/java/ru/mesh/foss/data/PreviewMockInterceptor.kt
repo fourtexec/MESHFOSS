@@ -17,8 +17,8 @@ internal class PreviewMockInterceptor : Interceptor {
 
     companion object {
         const val PREVIEW_TOKEN = "meshfoss-preview-session"
-        const val PREVIEW_STUDENT_ID = "17234613"
-        const val PREVIEW_PERSON_ID = "11111111-1111-4111-8111-111111111111"
+        const val PREVIEW_STUDENT_ID = "1"
+        const val PREVIEW_PERSON_ID = "00000000-0000-4000-8000-000000000001"
 
         /** Синтетические олимпиады предпросмотра. */
         const val PREVIEW_OLYMPIAD_ID = "demo-olympiad-1"
@@ -37,16 +37,9 @@ internal class PreviewMockInterceptor : Interceptor {
             8 to "Информатика"
         )
 
-        private val CLASSMATES = listOf(
-            PREVIEW_PERSON_ID to Triple("Пётр", "Демидов", "Алексеевич"),
-            "p-001" to Triple("Анна", "Белова", "Сергеевна"),
-            "p-002" to Triple("Максим", "Виноградов", "Иванович"),
-            "p-003" to Triple("София", "Гусева", "Дмитриевна"),
-            "p-004" to Triple("Егор", "Кузнецов", "Алексеевич"),
-            "p-005" to Triple("Дарья", "Лебедева", "Павловна"),
-            "p-006" to Triple("Кирилл", "Морозов", "Сергеевич"),
-            "p-007" to Triple("Алиса", "Никитина", "Ивановна")
-        )
+        // Every identity here is a display-only fixture of the in-memory transport.
+        private val CLASSMATES = listOf(PREVIEW_PERSON_ID to Triple("Демо", "Ученик", "")) +
+            (1..7).map { "p-00$it" to Triple("Демо", "Участник $it", "") }
 
         private val AVERAGES = mapOf(
             PREVIEW_PERSON_ID to mapOf(1 to 4.85, 2 to 4.70, 3 to 4.55, 4 to 4.90, 5 to 4.80, 6 to 4.65, 7 to 4.95, 8 to 5.00),
@@ -61,6 +54,7 @@ internal class PreviewMockInterceptor : Interceptor {
     }
 
     private val gson = GsonBuilder().serializeNulls().create()
+    private val avatarPreview = AvatarPreview()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -68,37 +62,82 @@ internal class PreviewMockInterceptor : Interceptor {
         val url = request.url
         val path = url.encodedPath
         val params = url.queryParameterNames.associateWith { name -> url.queryParameter(name).orEmpty() }
-        val (status, payload) = route(path, params)
-        val json = gson.toJson(payload)
+        val (status, payload) = avatarPreview.route(request) ?: starPreview(request, params, gson) ?: route(path, params)
+        val body = if (payload is ByteArray) payload.toResponseBody((if (path.endsWith(".png")) "image/png" else "application/pdf").toMediaType())
+            else gson.toJson(payload).toResponseBody(jsonMediaType)
         return Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)
             .code(status)
             .message(if (status == 200) "OK" else "Preview")
-            .body(json.toResponseBody(jsonMediaType))
+            .body(body)
             .build()
     }
 
     private fun route(path: String, params: Map<String, String>): Pair<Int, Any> {
+        studyPreview(path, params)?.let { return 200 to it }
         val today = MeshCore.today()
         return when {
+            path == "/api/ej/core/family/v1/school_settings/rounding_limits" -> 200 to mapOf(
+                "rounding_limits_for_estimates_for_3" to 2.55, "rounding_limits_for_estimates_for_4" to 3.65,
+                "rounding_limits_for_estimates_for_5" to 4.75)
+            path == "/api/ej/attachments/v1/student_work" -> 200 to mapOf("id" to 901)
+            path == "/api/ej/attachments/v1/files/by_student_work/901/storage_access" -> 200 to mapOf(
+                "file_uuid" to "preview-photo", "file_link" to "https://school.mos.ru/preview/lesson-photo", "token" to "preview-only")
+            path == "/preview/lesson-photo" || path == "/api/ej/attachments/v1/files/by_student_work/901" -> 200 to emptyMap<String, String>()
+            path == "/api/soft_skills/v1/periods" -> 200 to mapOf("periods" to listOf(
+                mapOf("period_id" to 1, "period_name" to "Осень", "is_current" to true)))
+            path == "/api/soft_skills/v1/teacherSubjects/forStudent" -> 200 to mapOf("teachers" to listOf(
+                mapOf("staff_id" to 1, "organization_id" to 1, "teacher_fio" to "Демо-педагог")))
+            path == "/api/soft_skills/v1/survey/questionsAnswers" -> 200 to mapOf(
+                "question_groups" to listOf(mapOf("question_group_id" to 1, "question_group_name" to "Работа в команде",
+                    "questions" to listOf(mapOf("question_id" to 1, "question" to "Обсуждаю идеи с командой")))),
+                "answers" to listOf(mapOf("answer_id" to 2, "answer" to "Часто"), mapOf("answer_id" to 1, "answer" to "Иногда")))
+            path == "/api/soft_skills/v1/survey/studentSurvey" || path == "/api/soft_skills/v1/survey/teacherSurvey" -> {
+                val key = if (path.endsWith("/studentSurvey")) "student_results" else "teacher_results"
+                200 to mapOf("survey_id" to 1, key to listOf(mapOf("questions" to listOf(
+                    mapOf("question_id" to 1, "answer_id" to 2, "answer" to "Часто")))))
+            }
+            path == "/api/family/mobile/v1/notifications/search" -> 200 to mapOf("items" to listOf(
+                mapOf("event_type" to "update_mark", "subject_name" to "Алгебра", "old_mark_value" to "4", "new_mark_value" to "5", "datetime" to today)))
+            path == "/api/ej/core/family/v1/periods_schedules" -> 200 to listOf(mapOf("periods" to listOf(
+                mapOf("name" to "Каникулы", "is_vacation" to true, "begin_date" to MeshCore.addDays(today, 14),
+                    "end_date" to MeshCore.addDays(today, 21)))))
+            path == "/api/ej/core/family/v1/emias_medical_recommendations" -> 200 to listOf(
+                mapOf("type" to "EXEMPT", "date" to params["start_date"], "student_profile_id" to PREVIEW_STUDENT_ID))
+            path.endsWith("/govexams/list") -> 200 to mapOf("data" to listOf(
+                mapOf("name" to "Математика", "formaGia" to "ОГЭ", "normalizedMarkValue" to "5")))
+            path.startsWith("/api/circles/family/v1/circles") -> 200 to mapOf("searchResItems" to listOf(
+                mapOf("serviceId" to 421, "programmShortName" to "Робототехника", "scheduleOfService" to "Ср 16:00",
+                    "financingDescription" to "Бюджет", "typeFinancing" to 1, "isOpen" to true, "availablePlaces" to 5,
+                    "placeService" to mapOf("name" to "Мастерская"))))
+            path == "/api/gamification/v1/rewards/search" -> 200 to mapOf("content" to listOf(
+                mapOf("id" to "demo-star", "name" to "Звезда", "points" to 10, "balance" to 100)))
+            path == "/api/profeducation/family/mobile/v1/student-card" -> 200 to mapOf(
+                "student_card_number" to "DEMO", "profession_specialty_name" to "Информатика")
+            path.startsWith("/api/family/mobile/v1/lesson_schedule_items/") -> 200 to mapOf(
+                "marks" to listOf(mapOf("id" to "901", "value" to "5", "weight" to 2)),
+                "lesson_homeworks" to listOf(mapOf("homework" to "Повторить тему", "additional_materials" to emptyList<Any>())),
+                "details" to mapOf("lesson_topic" to "Повторение", "additional_materials" to listOf(mapOf("title" to "Практикум"))))
             path == MeshCore.Paths.PROFILE -> 200 to mapOf(
                 "hash" to "preview-hash",
                 "profile" to mapOf(
-                    "id" to 900001,
-                    "last_name" to "Демидова",
-                    "first_name" to "Ольга",
-                    "middle_name" to "Сергеевна"
+                    "id" to 2,
+                    "last_name" to "Родитель",
+                    "first_name" to "Демо",
+                    "middle_name" to ""
                 ),
                 "children" to listOf(
                     mapOf(
                         "id" to PREVIEW_STUDENT_ID.toLong(),
                         "contingent_guid" to PREVIEW_PERSON_ID,
-                        "last_name" to "Демидов",
-                        "first_name" to "Пётр",
-                        "middle_name" to "Алексеевич",
-                        "class_name" to "7 «Б»",
-                        "school_name" to "Школа № 1234"
+                        "last_name" to "Ученик",
+                        "first_name" to "Демо",
+                        "middle_name" to "",
+                        "class_name" to "7 Демо",
+                        "class_uid" to "demo-class",
+                        "school" to mapOf("global_school_id" to 1, "name" to "Демо-школа"),
+                        "school_id" to 1, "school_name" to "Демо-школа"
                     )
                 )
             )
@@ -112,7 +151,9 @@ internal class PreviewMockInterceptor : Interceptor {
                     200 to mapOf(
                         "firstName" to person.first,
                         "lastName" to person.second,
-                        "middleName" to person.third
+                        "middleName" to person.third,
+                        "id" to 1, "gamificationId" to "DEMO-SELF", "balance" to 90,
+                        "level" to 2, "points" to 10, "nextLevelXp" to 100
                     )
                 }
             }
@@ -195,9 +236,9 @@ internal class PreviewMockInterceptor : Interceptor {
                     "class_results" to mapOf(
                         "total_students" to 26,
                         "marks_distributions" to listOf(
-                            mapOf("mark_value" to 5, "number_of_students" to 11, "percentage_of_students" to 42),
-                            mapOf("mark_value" to 4, "number_of_students" to 10, "percentage_of_students" to 38),
-                            mapOf("mark_value" to 3, "number_of_students" to 5, "percentage_of_students" to 20)
+                            mapOf("mark_value" to mapOf("five" to 5), "number_of_students" to 11, "percentage_of_students" to 42),
+                            mapOf("mark_value" to mapOf("five" to 4), "number_of_students" to 10, "percentage_of_students" to 38),
+                            mapOf("mark_value" to mapOf("five" to 3), "number_of_students" to 5, "percentage_of_students" to 20)
                         )
                     )
                 )
@@ -211,7 +252,14 @@ internal class PreviewMockInterceptor : Interceptor {
                     mapOf(
                         "subject_id" to id,
                         "subject_name" to name,
-                        "marks" to list,
+                        "periods" to listOf(mapOf(
+                            "title" to "Учебный период", "start_iso" to MeshCore.addDays(today, -30), "end_iso" to MeshCore.addDays(today, 30),
+                            "fixed_value" to if (id == 2) "З" else null,
+                            "marks" to list.mapIndexed { index, grade -> mapOf(
+                                "id" to (id * 100 + index), "value" to if (index == 0 && id == 1) "." else grade.toString(),
+                                "weight" to if (index == 2) 2 else 1, "date" to MeshCore.addDays(today, -index),
+                                "point_date" to if (index == 0 && id == 1) MeshCore.addDays(today, 5) else null,
+                                "subject_name" to name, "control_form_name" to "Практикум") })),
                         "average" to avg,
                         "final_mark" to Math.round(avg).toInt()
                     )
@@ -294,12 +342,12 @@ internal class PreviewMockInterceptor : Interceptor {
             path == MeshCore.Paths.SCHEDULE -> {
                 val date = params["date"] ?: today
                 val lessons = listOf(
-                    lessonItem(date, 1, "08:30", "09:15", "Алгебра", "Соколова И. П.", "204", "§ 14, № 412–416", 5),
-                    lessonItem(date, 2, "09:25", "10:10", "Русский язык", "Мельникова О. В.", "306", "Упр. 184", null),
-                    lessonItem(date, 3, "10:30", "11:15", "Физика", "Гаврилов А. Н.", "каб. 118", "Отчёт № 3", 5),
-                    lessonItem(date, 4, "11:25", "12:10", "Английский язык", "Васильева Е. А.", "211", "Unit 4, ex. 5–7", null),
-                    lessonItem(date, 5, "12:30", "13:15", "История", "Ткачук Д. С.", "308", "§ 9 пересказ", 4),
-                    lessonItem(date, 6, "13:25", "14:10", "Информатика", "Гаврилов А. Н.", "402", "Практикум: графы", 5)
+                    lessonItem(date, 1, "08:30", "09:15", "Алгебра", "Демо-педагог", "204", "§ 14, № 412–416", 5),
+                    lessonItem(date, 2, "09:25", "10:10", "Русский язык", "Демо-педагог", "306", "Упр. 184", null),
+                    lessonItem(date, 3, "10:30", "11:15", "Физика", "Демо-педагог", "каб. 118", "Отчёт № 3", 5),
+                    lessonItem(date, 4, "11:25", "12:10", "Английский язык", "Демо-педагог", "211", "Unit 4, ex. 5–7", null),
+                    lessonItem(date, 5, "12:30", "13:15", "История", "Демо-педагог", "308", "§ 9 пересказ", 4),
+                    lessonItem(date, 6, "13:25", "14:10", "Информатика", "Демо-педагог", "402", "Практикум: графы", 5)
                 )
                 200 to mapOf("payload" to lessons)
             }
@@ -328,7 +376,7 @@ internal class PreviewMockInterceptor : Interceptor {
                                 "in" to "08:16",
                                 "out" to "14:28",
                                 "duration" to "6ч 12м",
-                                "organizationShortName" to "Школа № 1234"
+                                "organizationShortName" to "Демо-школа"
                             )
                         )
                     )
@@ -343,8 +391,8 @@ internal class PreviewMockInterceptor : Interceptor {
                     mapOf(
                         "address" to mapOf(
                             "id" to 1,
-                            "organizationName" to "ГБОУ Школа № 1234",
-                            "text" to "ул. Школьная, д. 12"
+                            "organizationName" to "Демо-школа",
+                            "text" to "Демо-корпус"
                         ),
                         "settings" to mapOf(
                             "foodboxAvailable" to true,
@@ -357,7 +405,7 @@ internal class PreviewMockInterceptor : Interceptor {
             path == MeshCore.Paths.FOOD_BALANCE -> 200 to mapOf(
                 "payload" to listOf(
                     mapOf(
-                        "contractId" to 17234613L,
+                        "contractId" to 1L,
                         "balance" to 48550L,
                         "expenseDayLimit" to 35000L
                     )
@@ -399,7 +447,9 @@ internal class PreviewMockInterceptor : Interceptor {
                 )
             )
 
-            path == MeshCore.Paths.FOOD_ORDERS -> 200 to mapOf("orders" to emptyList<Any>())
+            path == MeshCore.Paths.FOOD_ORDERS -> 200 to mapOf("orders" to if (params["from"] == params["to"]) emptyList()
+                else listOf(mapOf("orderId" to 7, "deliveredAt" to params["to"], "price" to 3550,
+                    "items" to listOf(mapOf("dish" to mapOf("name" to "Яблоко"))))))
 
             path == OLYMPIAD_BASE + "contests/overview" -> 200 to mapOf(
                 "page" to mapOf(
@@ -443,7 +493,7 @@ internal class PreviewMockInterceptor : Interceptor {
                     )
                     tail.endsWith("/url-details/link") -> 200 to mapOf(
                         "link" to
-                            "https://uchebnik.mos.ru/contests/challenge/100000001/attempt/200000001"
+                            "https://uchebnik.mos.ru/contests/challenge/1/attempt/2"
                     )
                     tail.endsWith("/result") -> 200 to if (id == PREVIEW_OLYMPIAD_PAST_ID) {
                         mapOf(
@@ -635,11 +685,11 @@ internal class PreviewMockInterceptor : Interceptor {
         "meshId" to PREVIEW_PERSON_ID,
         "personMeshInfo" to mapOf(
             "classLevel" to "7",
-            "schoolName" to "Школа № 1234",
-            "lastname" to "Демидов",
-            "firstname" to "Пётр",
-            "patronymic" to "Алексеевич",
-            "class" to "7 «Б»",
+            "schoolName" to "Демо-школа",
+            "lastname" to "Ученик",
+            "firstname" to "Демо",
+            "patronymic" to "",
+            "class" to "7 Демо",
             "meshId" to PREVIEW_PERSON_ID
         )
     )
@@ -788,7 +838,7 @@ internal class PreviewMockInterceptor : Interceptor {
             "visitTime" to "2026-10-12",
             "culturalInstitutionType" to "Музей",
             "culturalInstitutionName" to "Городской музей науки",
-            "address" to "ул. Демонстрационная, 1"
+            "address" to "Демо-площадка"
         )
     )
 
@@ -826,6 +876,7 @@ internal class PreviewMockInterceptor : Interceptor {
     ) = mapOf(
         "date" to date,
         "lesson_number" to number,
+        "lesson_id" to number,
         "begin_time" to begin,
         "end_time" to end,
         "subject_name" to subject,
@@ -833,6 +884,7 @@ internal class PreviewMockInterceptor : Interceptor {
         "room_name" to room,
         "homework" to homework,
         "mark" to mark,
+        "marks" to mark?.let { listOf(mapOf("id" to (900 + number), "value" to it.toString(), "weight" to 2, "date" to date)) }.orEmpty(),
         "is_cancel" to false
     )
 }

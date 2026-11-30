@@ -12,6 +12,7 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 import ru.mesh.foss.data.model.AttendanceResponse
+import ru.mesh.foss.data.model.HomeworkCompletion
 import ru.mesh.foss.data.model.MarkDetail
 import ru.mesh.foss.data.model.VisitDurationsResponse
 
@@ -23,7 +24,7 @@ import ru.mesh.foss.data.model.VisitDurationsResponse
  * Типизированные ответы используются для новых экранов, а исторические
  * разделы временно работают с [JsonElement] и нормализуются в MeshCore.
  */
-interface MeshApiService {
+interface MeshApiService : DiaryApiService, SchoolApiService, SoftSkillsApiService {
 
     @GET("api/family/web/v1/profile")
     fun profile(@HeaderMap headers: Map<String, String>): Call<JsonElement>
@@ -91,27 +92,6 @@ interface MeshApiService {
         @HeaderMap headers: Map<String, String>,
     ): Call<JsonElement>
 
-    /**
-     * Одноразовая ссылка запуска цифрового материала ДЗ.
-     *
-     * Ответ читается как [ResponseBody]: МЭШ может отдать 302 с `Location`,
-     * обычную строку-URL или JSON. Поэтому здесь не подходит Gson-конвертер
-     * напрямую — тело разбирает [ru.mesh.foss.data.MeshClient].
-     */
-    @GET("api/ej/partners/v1/homeworks/launch")
-    fun homeworkLaunch(
-        @Query("homework_entry_id") homeworkEntryId: String,
-        @Query("material_id") materialId: String,
-        @HeaderMap headers: Map<String, String>,
-    ): Call<ResponseBody>
-
-    /** Расширенные карточки цифровых материалов ДЗ. */
-    @POST("api/family/materials/v1/additional_materials")
-    fun additionalMaterials(
-        @Body body: RequestBody,
-        @HeaderMap headers: Map<String, String>,
-    ): Call<JsonElement>
-
     /** Статус выполнения материала ЦДЗ в LRS. */
     @GET("api/lrs/v2/results")
     fun materialResult(
@@ -125,14 +105,14 @@ interface MeshApiService {
         @Path("entryStudentId") entryStudentId: String,
         @Query("type") type: String,
         @HeaderMap headers: Map<String, String>,
-    ): Call<ResponseBody>
+    ): Call<HomeworkCompletion>
 
     @DELETE("api/family/web/v1/homeworks/{entryStudentId}/done")
     fun clearHomeworkDone(
         @Path("entryStudentId") entryStudentId: String,
         @Query("type") type: String,
         @HeaderMap headers: Map<String, String>,
-    ): Call<ResponseBody>
+    ): Call<HomeworkCompletion>
 
     @GET("api/family/web/v1/schedule")
     fun schedule(

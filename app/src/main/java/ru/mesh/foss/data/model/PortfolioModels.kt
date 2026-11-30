@@ -80,6 +80,9 @@ data class PortfolioEvent(
     @SerializedName("description") val description: String? = null,
     @SerializedName("resultUrl") val resultUrl: String? = null,
     @SerializedName("contestLink") val contestLink: String? = null,
+    @SerializedName("typeCode") val typeCode: Int? = null,
+    @SerializedName("olympiadResult") val stages: List<OlympiadResultDTO>? = null,
+    @SerializedName("fileReferences") val files: List<PortfolioFileRefDTO>? = null,
 )
 
 data class PortfolioRewardsResponse(
@@ -98,6 +101,9 @@ data class PortfolioReward(
     @SerializedName("subjectCode") val subjectCode: String? = null,
     @SerializedName("description") val description: String? = null,
     @SerializedName("entityId") val entityId: String? = null,
+    @SerializedName("entityType") val entityType: String? = null,
+    @SerializedName("rewardNumber") val rewardNumber: String? = null,
+    @SerializedName("fileReferences") val files: List<PortfolioFileRefDTO>? = null,
 )
 
 data class PortfolioFinalMarksResponse(

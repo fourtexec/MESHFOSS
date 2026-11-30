@@ -30,6 +30,8 @@ data class AttendanceLesson(
     @SerializedName("description") val description: String? = null,
     @SerializedName("lesson_education_type") val lessonEducationType: String? = null,
     @SerializedName("health_status") val healthStatus: String? = null,
+    @SerializedName("begin_time") val beginTime: String? = null,
+    @SerializedName("end_time") val endTime: String? = null,
 )
 
 /** Ответ `pass/entrances/v1/visit_durations` — фактическое время входа и выхода. */

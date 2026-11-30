@@ -10,8 +10,8 @@ import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import org.json.JSONArray
@@ -22,8 +22,17 @@ import retrofit2.converter.gson.GsonConverterFactory
 import ru.mesh.foss.data.api.MeshApiService
 import ru.mesh.foss.data.api.OlympiadApiService
 import ru.mesh.foss.data.api.PortfolioApiService
+import ru.mesh.foss.data.model.*
+import ru.mesh.foss.data.model.MedicalRecord
+import ru.mesh.foss.data.model.EgeOgeLevelDTO
+import ru.mesh.foss.data.model.MealClientId
+import ru.mesh.foss.data.model.MealOrder
+import ru.mesh.foss.data.model.BuffetDish
+import ru.mesh.foss.data.model.ClubQuery
+import ru.mesh.foss.data.model.SoftSkillsSaveSurveyRequestDTO
+import ru.mesh.foss.data.model.GiftQuery
+import okhttp3.MultipartBody
 import ru.mesh.foss.data.model.AttendanceResponse
-import ru.mesh.foss.data.model.HomeworkLaunchLink
 import ru.mesh.foss.data.model.MarkDetail
 import ru.mesh.foss.data.model.OlympiadDetail
 import ru.mesh.foss.data.model.OlympiadDictionaries
@@ -78,7 +87,8 @@ class MeshClient(
      */
     private val cookieJar: (() -> Map<String, String>)? = null,
     /** Автономный предпросмотр интерфейса с демо-данными без сети и токена МЭШ. */
-    val previewMode: Boolean = false
+    val previewMode: Boolean = false,
+    val offlineDiary: OfflineDiary? = null,
 ) {
 
     /** Счётчик запросов — используется в диагностике. */
@@ -100,7 +110,7 @@ class MeshClient(
 
     private companion object {
         /** С запасом ниже типичного лимита заголовков 8 КБ. */
-        const val MAX_LAUNCH_COOKIE_LENGTH = 6_000
+        const val MAX_COOKIE_HEADER_LENGTH = 6_000
 
         /** Веб-портфолио запрашивает списки с `size=9999`. */
         const val PORTFOLIO_LIST_SIZE = 9999
@@ -121,25 +131,17 @@ class MeshClient(
         .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
         .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
         .followRedirects(true)
-        .apply { if (previewMode) addInterceptor(PreviewMockInterceptor()) }
+        .apply {
+            if (previewMode) addInterceptor(PreviewMockInterceptor())
+            else offlineDiary?.let { addInterceptor(it) }
+        }
         .build()
-
-    /** Для ссылки запуска цифрового ДЗ нужен ручной разбор 3xx Location/body. */
-    private val launchHttp by lazy {
-        http.newBuilder().followRedirects(false).followSslRedirects(false).build()
-    }
 
     @Volatile
     private var cachedBase: String? = null
 
     @Volatile
     private var cachedService: MeshApiService? = null
-
-    @Volatile
-    private var cachedLaunchBase: String? = null
-
-    @Volatile
-    private var cachedLaunchService: MeshApiService? = null
 
     @Volatile
     private var cachedOlympiadBase: String? = null
@@ -168,17 +170,6 @@ class MeshClient(
         val built = createService(http)
         cachedBase = normalized
         cachedService = built
-        return built
-    }
-
-    /** Retrofit-клиент без автоперехода: 302/`Location` разбираем сами. */
-    @Synchronized
-    private fun launchApi(): MeshApiService {
-        val normalized = baseUrl.trimEnd('/') + "/"
-        cachedLaunchService?.takeIf { cachedLaunchBase == normalized }?.let { return it }
-        val built = createService(launchHttp)
-        cachedLaunchBase = normalized
-        cachedLaunchService = built
         return built
     }
 
@@ -279,7 +270,7 @@ class MeshClient(
             if (value.isBlank()) return@forEach
             if (value.any { it == '\r' || it == '\n' || it == ';' }) return@forEach
             val pair = "$name=$value"
-            if (header.length > 0 && header.length + 2 + pair.length > MAX_LAUNCH_COOKIE_LENGTH) {
+            if (header.length > 0 && header.length + 2 + pair.length > MAX_COOKIE_HEADER_LENGTH) {
                 return@forEach
             }
             if (header.length > 0) header.append("; ")
@@ -290,62 +281,6 @@ class MeshClient(
 
     private fun refreshHeaders(current: String): Map<String, String> =
         MeshCore.baseHeaders() + MeshCore.authHeaders(current, null)
-
-    /**
-     * Cookie для `homeworks/launch` — только auth-куки, а не весь WebView-jar.
-     *
-     * Полный jar может содержать десятки аналитических/UI-кук и легко
-     * превышает лимит заголовков: school.mos.ru отвечает `431 Request Header
-     * Fields Too Large`. Поэтому берём известный набор МЭШ и ограничиваем
-     * итоговую длину. `student_person_id` не синтезируем: это отдельный
-     * contingent-cookie, он уходит только если реально есть в jar.
-     */
-    private fun launchCookieHeader(): String? {
-        val jar = runCatching { cookieJar?.invoke() }.getOrNull().orEmpty()
-        val authToken = jar["aupd_token"]?.takeIf { it.isNotBlank() }
-            ?: token?.takeIf { it.isNotBlank() }
-        val hasAuth = !authToken.isNullOrBlank() || listOf(
-            "student_person_id",
-            "Ltpatoken2",
-            "Session-Id-External",
-            "Session-Eom-Profile"
-        ).any { !jar[it].isNullOrBlank() }
-        if (!hasAuth) return null
-
-        val ordered = listOf(
-            "aupd_token" to authToken,
-            "student_person_id" to jar["student_person_id"],
-            "Ltpatoken2" to jar["Ltpatoken2"],
-            "auth_flag" to (jar["auth_flag"] ?: "main"),
-            "subsystem_id" to (jar["subsystem_id"] ?: MeshCore.SUBSYSTEM_ID),
-            "aupd_current_role" to (jar["aupd_current_role"] ?: "2:2"),
-            "user_login" to jar["user_login"],
-            "obr_id" to jar["obr_id"],
-            "Session-Id-External" to jar["Session-Id-External"],
-            "Session-Eom-Profile" to jar["Session-Eom-Profile"]
-        )
-        val header = StringBuilder()
-        ordered.forEach { (name, raw) ->
-            val value = raw?.trim().orEmpty()
-            if (value.isBlank()) return@forEach
-            // Значение cookie не должно ломать заголовок переносом строки.
-            if (value.any { it == '\r' || it == '\n' || it == ';' }) return@forEach
-            val pair = "$name=$value"
-            if (header.length > 0 && header.length + 2 + pair.length > MAX_LAUNCH_COOKIE_LENGTH) {
-                return@forEach
-            }
-            if (header.length > 0) header.append("; ")
-            header.append(pair)
-        }
-        return header.toString().ifBlank { null }
-    }
-
-    private fun launchHeaders(): Map<String, String> {
-        val extra = mutableMapOf<String, String>()
-        launchCookieHeader()?.let { extra["Cookie"] = it }
-        extra["Referer"] = baseUrl.trimEnd('/') + "/diary/homeworks"
-        return headers(extra)
-    }
 
     private fun networkError(error: Exception): MeshCore.MeshError = when (error) {
         is SocketTimeoutException -> MeshCore.MeshError(Words.MeshRequestTimedOut.text, "timeout", 0, error)
@@ -381,7 +316,8 @@ class MeshClient(
     private fun <T> execute(
         callFactory: () -> Call<T>,
         path: String,
-        retryOn401: Boolean = true
+        retryOn401: Boolean = true,
+        emptyBody: (() -> T)? = null,
     ): T {
         var attempt = 0
         val maxAttempts = when {
@@ -399,7 +335,7 @@ class MeshClient(
             // refresh: иначе короткоживущие токены будут гоняться друг за другом.
             val usedToken = token
             val call = callFactory()
-            if (MeshLog.enabled) MeshLog.log("HTTP", "→ " + describe(call.request()))
+            if (MeshLog.enabled) MeshLog.log("HTTP", Sensitive.scrub("→ " + call.request().method))
             val response = try {
                 call.execute()
             } catch (error: SocketTimeoutException) {
@@ -417,24 +353,16 @@ class MeshClient(
             }
             if (response.isSuccessful) {
                 if (MeshLog.enabled) {
-                    MeshLog.log("HTTP", "← ${response.code()} ${call.request().method} ${call.request().url}")
+                    MeshLog.log("HTTP", Sensitive.scrub("← ${response.code()} ${call.request().method}"))
                 }
-                return response.body()
+                return response.body() ?: emptyBody?.invoke()
                     ?: throw MeshCore.MeshError(Words.InvalidResponseFromMesh.text, "invalid-json", response.code())
             }
             val code = response.code()
-            val errorText = if (MeshLog.enabled) {
-                runCatching { response.errorBody()?.string() }.getOrNull()
-            } else {
-                null
-            }
-            if (errorText == null) response.errorBody()?.close()
-            if (MeshLog.enabled) {
-                val tail = errorText?.take(300)?.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
-                MeshLog.log("HTTP", "← $code ${call.request().method} ${call.request().url}$tail")
-            }
+            response.errorBody()?.close()
+            if (MeshLog.enabled) MeshLog.log("HTTP", Sensitive.scrub("← $code ${call.request().method}"))
             if (code == 401 && attempt < maxAttempts) {
-                MeshLog.log("AUTH", "401 — обновляю токен: ${call.request().url}")
+                MeshLog.log("AUTH", "401 — обновляю токен")
                 // Параллельный запрос мог уже обновить токен: тогда не крутим
                 // refresh ещё раз, а сразу повторяем с актуальным.
                 val alreadyRefreshed = token != usedToken
@@ -446,14 +374,6 @@ class MeshClient(
             throw httpError(code, path)
         }
         throw MeshCore.MeshError(Words.RequestFailed(path), "exhausted")
-    }
-
-    /** Строка запроса с заголовками; токены и cookie замаскирует [Sensitive]. */
-    private fun describe(request: Request): String {
-        val headers = request.headers.names().joinToString(" ") { name ->
-            "$name: ${request.header(name)}"
-        }
-        return "${request.method} ${request.url} $headers"
     }
 
     private fun toObject(element: JsonElement?): JSONObject? {
@@ -629,7 +549,244 @@ class MeshClient(
             .sortedByDescending { it.optString("date") }
     }
 
-    /** Подробная информация об оценке и прикреплённых файлах. */
+    private fun mobileHeaders(subsystem: String = "familymp", legacyToken: Boolean = false) =
+        headers(mapOf("X-Mes-Subsystem" to subsystem, "Client-Type" to "diary-mobile"), legacyToken) - "Content-Type"
+
+    fun getEvents(studentId: String) = execute({ api().eventFeed(studentId, mobileHeaders()) }, "notifications/search").items
+
+    fun getSchoolTerms(studentId: String) =
+        execute({ api().schoolPeriods(studentId, mobileHeaders(legacyToken = true)) }, "periods_schedules")
+            .flatMap { it.periods.orEmpty() }
+    fun getVacations(studentId: String) = getSchoolTerms(studentId).filter { it.vacation == true }.distinct().sortedBy { it.begin }
+
+    fun getMedicalRecords(studentId: String, personId: String, from: String, to: String = from): List<MedicalRecord> {
+        val all = linkedSetOf<ru.mesh.foss.data.model.MedicalRecord>()
+        var page = 1
+        do {
+            val records = execute({ api().medicalRecords(studentId, personId, from, to, page, 100,
+                mobileHeaders(legacyToken = true)) }, "emias_medical_recommendations")
+            val added = all.addAll(records)
+            page++
+        } while (records.size == 100 && added)
+        return all.filter { (it.studentId == null || it.studentId == studentId) && it.date.orEmpty().take(10) in from..to }
+    }
+
+    fun getWeekScheduleDays(person: String, from: String, to: String, hideExtra: Boolean): Set<String> {
+        val events = execute({ api().calendarWeek(person, from, to, "PLAN,AE,EC,PROF",
+            mobileHeaders() + ("X-Mes-Role" to "STUDENT")) }, "eventcalendar/events").events.orEmpty()
+        return schoolDays(events, hideExtra)
+    }
+
+    private fun mobilePortfolioHeaders() = mobileHeaders() + ("Cookie" to "aupd_current_role=4:2")
+
+    fun getDiagnosticRank(person: String) =
+        execute({ api().diagnosticRank(person, mobilePortfolioHeaders()) }, "diagnostic/independent-rating").data.orEmpty()
+
+    fun getPortfolioDetails(entity: String, id: Long) =
+        execute({ api().portfolioDetails(entity, id, mobilePortfolioHeaders()) }, "portfolio/items").data
+
+    fun getPortfolioAttachment(person: String, id: Long) =
+        execute({ api().portfolioAttachment(id, person, mobilePortfolioHeaders()) }, "portfolio/attachment")
+
+    fun getAvatars(person: String) =
+        execute({ api().profileAvatars(person, mobileHeaders(legacyToken = true)) }, "avatars")
+
+    fun setAvatar(person: String, avatar: Long) =
+        execute({ api().chooseAvatar(person, avatar, true, mobileHeaders(legacyToken = true)) }, "avatars", emptyBody = {})
+
+    fun removeAvatar(person: String, avatar: Long) =
+        execute({ api().deleteAvatar(person, avatar, mobileHeaders(legacyToken = true)) }, "avatars", emptyBody = {})
+
+    fun uploadAvatar(person: String, jpeg: ByteArray): ru.mesh.foss.data.model.ProfileAvatar {
+        val file = MultipartBody.Part.createFormData("file", "avatar.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+        return execute({ api().uploadAvatar(person, file, "true".toRequestBody("text/plain".toMediaType()),
+            mobileHeaders(legacyToken = true)) }, "avatars", retryOn401 = false)
+    }
+
+    fun getAvatarImage(raw: String): ResponseBody {
+        val url = raw.toHttpUrlOrNull()
+        require(url != null && url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
+            (url.host == "mos.ru" || url.host.endsWith(".mos.ru")))
+        return execute({ api().avatarImage(url.toString()) }, "avatar/image", retryOn401 = false)
+    }
+
+    fun getStudentCardQr(student: String) =
+        execute({ api().studentCardQr(student, mobileHeaders("familypom")) }, "student-card/qr")
+
+    fun getGradebook(student: String, forms: List<String>, year: Int?) =
+        execute({ api().attestation(student, forms, year, true.takeIf { year == null }, mobileHeaders("familypom")) }, "attestation")
+
+    fun getGradebookPdf(student: String, person: String, school: Long) =
+        execute({ api().attestationFile(student, person, school, mobileHeaders("familypom")) }, "attestation/file")
+
+    fun getExamCatalog(): List<EgeOgeLevelDTO> {
+        val catalog = try {
+            execute({ api().examCatalog(mobileHeaders().filterKeys { it == "Authorization" || it == "X-Mes-Subsystem" }) }, "egeoge")
+        } catch (error: MeshCore.MeshError) {
+            execute({ api().schoolExamCatalog(mobileHeaders()) }, "egeoge")
+        }
+        return catalog.levels
+    }
+
+    fun getExamSubject(exam: Long) =
+        execute({ api().examSubject(exam) }, "egeoge/subject")
+
+    fun getExamMaterials(exam: Long, task: Long) =
+        execute({ api().examMaterials(exam, task) }, "egeoge/materials")
+
+    fun getExamPreview(type: String, id: Long) =
+        execute({ api().materialPreview(type, id, mobileHeaders() + ("X-Mes-GlobalRoleId" to "1")) }, "stateexam/preview")
+
+    fun getMealHistory(person: String, from: String, to: String): List<MealOrder> {
+        val clientId = clientIdParam(person)
+        fun read(start: String, end: String, limit: Int): List<MealOrder> {
+            val page = execute({ api().mealHistory(clientId, start, end, limit,
+                headers(foodHeaders(), includeAuthToken = false)) }, "meals/orders")
+            if (page.hasNext != true) return page.orders.orEmpty()
+            if (start == end) {
+                if (limit >= 1600) throw MeshCore.MeshError(Words.InvalidResponseFromMesh.text)
+                return read(start, end, limit * 2)
+            }
+            // The API documents a limit, but no offset. Split an overflowing date range.
+            val dates = generateSequence(start) { if (it < end) MeshCore.addDays(it, 1) else null }.toList()
+            val split = dates.size / 2
+            return read(start, dates[split - 1], limit) + read(dates[split], end, limit)
+        }
+        require(from <= to)
+        return read(from, to, 100).sortedByDescending { it.deliveredAt ?: it.createdAt }
+    }
+
+    fun getBuffet(person: String, date: String): List<BuffetDish> {
+        val menu = optional({ api().buffet(clientIdParam(person), date, date, "in",
+            headers(foodHeaders(), includeAuthToken = false)) }, "menu/buffet")
+        return menu?.dishes ?: execute({ api().buffetLegacy(date, person,
+            headers(foodHeaders(), includeAuthToken = false)) }, "menu/buffet").dishes
+    }
+
+    fun getExams(personId: String) = execute({ api().examResults(personId, mobilePortfolioHeaders()) }, "govexams/list").exams.orEmpty()
+
+    fun findClubs(query: String, openOnly: Boolean? = true.takeIf { query.isBlank() }, page: Int = 1) = execute({
+        require(page in 1..(Int.MAX_VALUE / 25))
+        val id = query.trim().removePrefix("#").removePrefix("id:").trim().toLongOrNull()
+        val auth = mobileHeaders(legacyToken = true)
+        if (id != null) api().clubById(id, auth)
+        else api().clubs(ClubQuery(query.trim().ifEmpty { null }, ClubRange((page - 1) * 25 + 1, page * 25), open = openOnly), auth)
+    }, "circles").clubs.orEmpty()
+
+    fun getSkillsPeriods(person: String, year: Long?) =
+        execute({ api().getPeriods(mobileHeaders(), year, person) }, "soft_skills/periods")
+
+    fun getSkillsTeachers(person: String, year: Long?, period: Long) =
+        execute({ api().getTeacherSubjectsForStudent(mobileHeaders(), year, person, period) }, "teacherSubjects/forStudent").teachers.orEmpty()
+
+    fun getSkillsQuestions(year: Long?, parallel: Int?) =
+        execute({ api().getQuestionsAnswers(mobileHeaders(), year, parallel) }, "survey/questionsAnswers")
+
+    fun getSelfSurvey(person: String, year: Long?, period: Long, school: Long) =
+        optional({ api().getStudentSurvey(mobileHeaders(), year, person, school, period) }, "survey/studentSurvey")
+
+    fun getTeacherSurvey(person: String, year: Long?, period: Long, school: Long, teacher: Long) =
+        optional({ api().getTeacherSurvey(mobileHeaders(), year, person, teacher, school, period) }, "survey/teacherSurvey")
+
+    fun saveSelfSurvey(year: Long?, body: SoftSkillsSaveSurveyRequestDTO) =
+        execute({ api().saveSurvey(mobileHeaders(), year, body) }, "survey", emptyBody = { Unit })
+
+    fun deleteSelfSurvey(year: Long?, id: Long) =
+        execute({ api().deleteSurvey(mobileHeaders(), year, id) }, "survey", emptyBody = { Unit })
+
+    fun getGifts(page: Int = 1) = execute({ api().gifts(GiftQuery(GiftPage(page)), mobileHeaders()) }, "rewards/search").gifts.orEmpty()
+
+    fun getEnrolledClubs(student: String) = execute({
+        api().enrolledClubs(student, mobileHeaders(legacyToken = true) + ("Client-Type" to "mobile"))
+    }, "ae_groups").groups
+
+    fun getStarProfile(person: String) = execute({ api().stars(person, mobileHeaders()) }, "profiles")
+    fun getStarClasses(school: Long) = execute({
+        api().starClasses(StarClassQuery(StarSchoolFilter(school)), mobileHeaders())
+    }, "classes/search").filter { !it.uid.isNullOrBlank() && it.label.isNotBlank() }.sortedWith(compareBy({ it.grade }, { it.label }))
+
+    fun getClassmates(uid: String) = execute({
+        api().starPeople(StarPeopleQuery(StarClassFilter(uid)), mobileHeaders())
+    }, "persons/search")
+
+    fun getStarPerson(code: String) = execute({ api().starPerson(code.trim(), mobileHeaders()) }, "persons")
+    fun getStarRanking(uid: String, start: String, end: String, page: Int) = execute({
+        api().starRating(StarPeopleQuery(StarClassFilter(uid, start, end), StarSort("rating", "ASC"), GiftPage(page)), mobileHeaders())
+    }, "persons/rating").rows.orEmpty()
+
+    fun getStarHistory(profile: Long, sent: Boolean, page: Int) = execute({
+        api().rewardFeed(profile, if (sent) "ME" else "ALL", if (sent) "OTHERS" else "ME",
+            StarHistoryQuery(GiftPage(page)), mobileHeaders())
+    }, "profile/rewards").gifts.orEmpty()
+
+    fun getStarWorks(profile: Long, grade: Int?, won: Boolean, page: Int) = execute({
+        val filter = StarWorkFilter(listOf(if (won) "WON" else "ACCESSIBLE"), grade?.let { listOf(it) })
+        api().starWorks(profile, StarWorkQuery(filter, GiftPage(page, 20)), mobileHeaders())
+    }, "works/search").rows.orEmpty()
+
+    fun getStarWork(profile: Long, work: String) = execute({ api().starWork(profile, work, mobileHeaders()) }, "works/detail")
+
+    fun claimStarWork(profile: StarProfile, work: StarWork) {
+        require(!previewMode && work.claimable)
+        execute({ api().claimWork(requireNotNull(profile.id), requireNotNull(work.id), mobileHeaders()) },
+            "works/points", retryOn401 = false, emptyBody = { Unit })
+    }
+
+    fun claimDailyGift(profile: StarProfile) {
+        require(!previewMode && profile.dailyGift == true)
+        execute({ api().claimDaily(mobileHeaders()) }, "system_gift", retryOn401 = false, emptyBody = { Unit })
+    }
+
+    fun sendStarGift(profile: StarProfile, gift: SchoolGift, person: StarPerson, comment: String, privateGift: Boolean) {
+        require(!previewMode && gift.canSend(profile, person))
+        val body = StarGiftSend(comment, listOf(requireNotNull(person.id)), if (privateGift) "PRIVATE" else "PUBLIC")
+        execute({ api().sendGift(requireNotNull(profile.id), requireNotNull(gift.id), body, mobileHeaders()) },
+            "profile/rewards/send", retryOn401 = false, emptyBody = { Unit })
+    }
+
+    fun getCollegeCard(studentId: String) =
+        execute({ api().collegeCard(studentId, mobileHeaders("familypom")) }, "student-card")
+
+    fun getLesson(lesson: Long, studentId: String, personId: String, type: String) =
+        execute({ api().lessonDetails(lesson, studentId, personId, type, mobileHeaders()) }, "lesson_schedule_items")
+
+    fun attachHomework(homework: JSONObject, file: MultipartBody.Part) {
+        val entry = MeshCdz.ordinaryEntry(homework) ?: throw MeshCore.MeshError(Words.MissingHomework.text, "bad-homework")
+        execute({ api().attachHomework(entry, "lesson", file, mobileHeaders()) }, "homeworks/attachment", emptyBody = { Unit })
+    }
+
+    fun getRoundingLimits(studentId: String) =
+        execute({ api().roundingLimits(studentId, mobileHeaders(legacyToken = true)) }, "school_settings/rounding_limits")
+
+    private val photoStorageApi by lazy {
+        createService(http.newBuilder().followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).build())
+    }
+    private val lessonWorkIds = mutableMapOf<Triple<String, Long, Long>, Long>()
+
+    /** Ordinary lesson work is independent of homework completion and assessment attempts. */
+    fun storeLessonPhoto(student: Long, lesson: Long, name: String, content: MultipartBody.Part, size: Long): Pair<Long, LessonPhoto> {
+        require(student > 0 && lesson > 0 && size > 0)
+        val key = Triple(baseUrl, student, lesson)
+        val work = synchronized(lessonWorkIds) {
+            lessonWorkIds.getOrPut(key) {
+                execute({ api().createLessonWork(CreateLessonWork(lesson, student), mobileHeaders()) }, "student_work")
+                    .id?.takeIf { it > 0 } ?: throw IllegalStateException(Words.InvalidResponseFromMesh.text)
+            }
+        }
+        val access = execute({ api().lessonStorageAccess(work, StorageAccessRequest(), mobileHeaders()) }, "storage_access")
+        val url = schoolStorageUrl(access.url)
+        if (url == null || access.uuid.isNullOrBlank() || access.token.isNullOrBlank()) {
+            throw IllegalStateException(Words.InvalidResponseFromMesh.text)
+        }
+        execute({ photoStorageApi.storeLessonPhoto(url, "Bearer ${access.token}", content) },
+            "lesson_photo", retryOn401 = false, emptyBody = { Unit })
+        return work to LessonPhoto(access.uuid, name, 1, size, name.substringAfterLast('.', "jpeg").lowercase(Locale.ROOT))
+    }
+
+    fun attachLessonPhoto(work: Long, photo: LessonPhoto) =
+        execute({ api().attachLessonPhotos(work, LessonPhotos(listOf(photo)), mobileHeaders()) }, "lesson_photo/attach", emptyBody = { Unit })
+
     fun getMarkDetail(markId: String, personId: String?): MarkDetail {
         val path = "${MeshCore.Paths.MARKS}/$markId"
         return execute({ api().mark(markId, personId, markId, headers()) }, path)
@@ -689,99 +846,16 @@ class MeshClient(
         }
     }
 
-    /**
-     * Отметка домашнего задания «выполнено» (POST) или снятие отметки (DELETE).
-     *
-     * @param entryStudentId `homework_entry_student_id` из ответа ДЗ.
-     * @param type тип задания (`oo`, `dz`, …) — МЭШ ждёт его в query в верхнем регистре.
-     * @return true, если МЭШ подтвердил изменение.
-     */
-    fun setHomeworkDone(entryStudentId: String?, type: String?, done: Boolean): Boolean {
-        val entry = entryStudentId?.trim().orEmpty()
-        if (entry.isBlank()) throw MeshCore.MeshError(Words.MissingHomework.text, "bad-homework")
-        val kind = type?.trim().takeUnless { it.isNullOrBlank() }?.uppercase(Locale.US) ?: "OO"
+    /** Changes the manual checkbox of an ordinary homework entry. */
+    fun setOrdinaryHomeworkDone(homework: JSONObject, done: Boolean): Boolean {
+        val entry = MeshCdz.ordinaryEntry(homework) ?: throw MeshCore.MeshError(Words.MissingHomework.text, "bad-homework")
+        val kind = homework.optString("entryType").ifBlank { "OO" }.uppercase(Locale.US)
         val path = MeshCore.Paths.homeworkDone(entry)
-        val body = if (done) {
-            execute({ api().markHomeworkDone(entry, kind, headers()) }, path)
-        } else {
-            execute({ api().clearHomeworkDone(entry, kind, headers()) }, path)
-        }.string()
-        val json = runCatching { JSONObject(body) }.getOrNull()
-        return json?.optBoolean("success", true) ?: true
-    }
-
-    /**
-     * Ссылка запуска цифрового материала ДЗ (тест, «Облако знаний» и т.п.).
-     * МЭШ отдаёт 302 на /api/launcher/v1/launch — этот адрес и открываем в браузере.
-     *
-     * Запрос идёт через Retrofit ([MeshApiService.homeworkLaunch]) с отдельным
-     * клиентом без автоперехода: 302/`Location` и тело-URL разбираем сами.
-     * Cookie-сессия аккаунта добавляется в заголовки, как у веб-дневника.
-     */
-    fun launchHomeworkMaterial(homeworkEntryId: String?, materialId: String?): String {
-        val entry = homeworkEntryId?.trim().orEmpty()
-        val material = materialId?.trim().orEmpty()
-        if (entry.isBlank() || material.isBlank()) {
-            throw MeshCore.MeshError(Words.MissingHomeworkMaterial.text, "bad-material")
-        }
-        MeshLog.log("CDZ", "launch: entry=$entry material=$material")
-        var attempt = 0
-        while (attempt < 2) {
-            attempt++
-            requestCount++
-            val response = try {
-                launchApi()
-                    .homeworkLaunch(entry, material, launchHeaders())
-                    .execute()
-            } catch (error: Exception) {
-                throw networkError(error)
-            }
-            val status = response.code()
-            MeshLog.log("CDZ", "launch: HTTP $status attempt=$attempt")
-            if (status == 401 && attempt < 2) {
-                response.errorBody()?.close()
-                if (refreshToken() != null) continue
-                throw MeshCore.MeshError(Words.TokenExpiredAndCouldNotBeRenewed.text, "unauthorized", 401)
-            }
-            if (status == 401) {
-                response.errorBody()?.close()
-                throw MeshCore.MeshError(Words.Unauthorised.text, "unauthorized", 401)
-            }
-            if (status == 403) {
-                response.errorBody()?.close()
-                throw MeshCore.MeshError(Words.AccessDenied.text, "forbidden", 403)
-            }
-            if (status !in 200..399) {
-                response.errorBody()?.close()
-                throw MeshCore.MeshError(Words.CouldNotOpenMaterialHttp(status), "http-$status", status)
-            }
-            response.headers().get("Location")?.takeIf { it.isNotBlank() }?.let { location ->
-                response.errorBody()?.close()
-                val absolute = MeshCore.absoluteUrl(location)
-                MeshLog.log("CDZ", "launch: Location получен")
-                return absolute
-            }
-            // 302 без Location: URL лежит в теле. Retrofit на не-2xx отдаёт его
-            // через errorBody(), на 2xx — через body().
-            val raw = if (status in 200..299) {
-                response.body()?.string().orEmpty()
-            } else {
-                response.errorBody()?.string().orEmpty()
-            }
-            val text = raw.trim().removeSurrounding("\"")
-            MeshLog.log("CDZ", "launch: body получен (${text.length} симв.)")
-            if (text.startsWith("http://") || text.startsWith("https://")) return text
-            val link = runCatching {
-                gson.fromJson(text, HomeworkLaunchLink::class.java)?.firstUrl()
-            }.getOrNull()
-            if (!link.isNullOrBlank()) {
-                val absolute = MeshCore.absoluteUrl(link)
-                MeshLog.log("CDZ", "launch: ссылка получена")
-                return absolute
-            }
-            throw MeshCore.MeshError(Words.NoMaterialLinkReceived.text, "invalid-json", status)
-        }
-        throw MeshCore.MeshError(Words.CouldNotOpenMaterial.text, "exhausted")
+        val response = execute({
+            if (done) api().markHomeworkDone(entry, kind, headers())
+            else api().clearHomeworkDone(entry, kind, headers())
+        }, path, emptyBody = { ru.mesh.foss.data.model.HomeworkCompletion() })
+        return response.success ?: true
     }
 
     fun getSchedule(studentId: String?, date: String = MeshCore.today()): JSONArray {
@@ -790,13 +864,6 @@ class MeshClient(
     }
 
     // ------------------------------------------------------------------ ЦДЗ ----
-
-    /**
-     * Заголовки `additional_materials`: веб шлёт их без Profile-Id/Profile-Type,
-     * но с `X-Mes-GlobalRoleId: 1` (docs/mesh-cdz-api.md §2).
-     */
-    private fun materialsHeaders(): Map<String, String> =
-        (headers() - "Profile-Id" - "Profile-Type") + ("X-Mes-GlobalRoleId" to MeshCore.ROLE_ID)
 
     /**
      * LRS иногда отвечает 401, если рядом с Bearer-токеном пришёл `Profile-Id`
@@ -811,25 +878,6 @@ class MeshClient(
         val base = headers(includeAuthToken = includeAuthToken) - "Profile-Id"
         val withProfile = if (profileId.isNullOrBlank()) base else base + ("Profile-Id" to profileId)
         return if (authTokenOnly) withProfile - "Authorization" else withProfile
-    }
-
-    /**
-     * Расширенные карточки ЦДЗ: описание, издатель, ссылки (§5).
-     * @param entryStudentId `homework_entry_student_id`.
-     * @return карточки по `uuid` материала.
-     */
-    fun getAdditionalMaterials(entryStudentId: String?, materials: List<JSONObject>): Map<String, JSONObject> {
-        val entry = entryStudentId?.trim().orEmpty()
-        if (entry.isBlank() || materials.isEmpty()) return emptyMap()
-        val body = MeshCdz.additionalMaterialsBody(entry, materials)
-        if ((body.optJSONArray("materials")?.length() ?: 0) == 0) return emptyMap()
-        val request = body.toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val json = asObject(
-            { api().additionalMaterials(request, materialsHeaders()) },
-            MeshCore.Paths.ADDITIONAL_MATERIALS
-        ) ?: return emptyMap()
-        return MeshCdz.normalizeAdditionalMaterials(json)
     }
 
     /**
@@ -893,24 +941,19 @@ class MeshClient(
         val out = JSONObject()
         if (cdz.isEmpty()) return out
         val entryId = homework.optString("homeworkEntryId")
-        val entryStudentId = homework.optString("entryStudentId")
-
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(4, cdz.size + 1))
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(4, cdz.size))
         try {
-            val extendedFuture = pool.submit<Map<String, JSONObject>> {
-                runCatching { getAdditionalMaterials(entryStudentId, cdz) }.getOrDefault(emptyMap())
-            }
             val resultFutures = cdz.associate { material ->
                 val uuid = material.optString("uuid")
                 uuid to pool.submit<Result<JSONObject>> {
                     runCatching { getMaterialResult(uuid, personId, entryId) }
                 }
             }
-            val extended = extendedFuture.get()
             cdz.forEach { material ->
                 val uuid = material.optString("uuid")
-                val card = JSONObject(extended[uuid]?.toString() ?: "{}")
-                if (!card.has("uuid")) card.put("uuid", uuid)
+                val card = JSONObject().put("uuid", uuid)
+                    .put("partnerName", material.optString("partnerName"))
+                    .put("description", material.optString("description"))
                 val result = resultFutures[uuid]?.get()
                 result?.getOrNull()?.let { card.put("result", it) }
                 result?.exceptionOrNull()?.let { card.put("resultError", MeshCore.describeError(it)) }
@@ -1150,7 +1193,7 @@ class MeshClient(
 
     /** `clientId` в API питания — это JSON-объект `{"personId":"<guid>"}`. */
     private fun clientIdParam(personId: String): String =
-        JSONObject().put("personId", personId).toString()
+        gson.toJson(MealClientId(personId))
 
     private fun requirePersonId(personId: String?): String {
         val id = personId?.trim().orEmpty()
@@ -1171,7 +1214,7 @@ class MeshClient(
     /** Баланс лицевого счёта (рубли-копейки) по ученику. */
     fun getFoodBalance(personId: String?): JSONArray {
         val id = requirePersonId(personId)
-        val clientIds = JSONArray().put(JSONObject().put("personId", id)).toString()
+        val clientIds = gson.toJson(listOf(MealClientId(id)))
         val json = asObject(
             { api().foodBalance(clientIds, headers(foodHeaders(), includeAuthToken = false)) },
             MeshCore.Paths.FOOD_BALANCE

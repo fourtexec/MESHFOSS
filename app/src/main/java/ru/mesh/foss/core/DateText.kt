@@ -35,7 +35,7 @@ object DateText {
         return SimpleDateFormat(pattern, locale).format(date)
     }
 
-    private fun parse(iso: String?): Date? {
+    internal fun parse(iso: String?): Date? {
         val text = iso?.trim().orEmpty()
         if (text.isEmpty()) return null
         INPUT_PATTERNS.forEach { pattern ->

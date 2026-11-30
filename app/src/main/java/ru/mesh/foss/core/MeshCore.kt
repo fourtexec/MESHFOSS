@@ -418,11 +418,13 @@ object MeshCore {
             .put("personId", asString(firstDefined(child.opt("contingent_guid"), child.opt("person_id"), child.opt("personId"))))
             .put("name", name)
             .put("shortName", first.ifBlank { name })
+            .put("classUid", asString(firstDefined(child.opt("class_uid"), child.opt("classUid"))))
             .put("classId", asString(firstDefined(child.opt("class_id"), child.opt("classId"), child.opt("class_unit_id"))))
             .put("className", asString(firstDefined(child.opt("class_name"), child.opt("className"))))
             .put("schoolId", asString(firstDefined(child.opt("school_id"), child.opt("schoolId"), school?.opt("id"))))
             .put("schoolName", schoolName)
             .put("schoolShort", schoolShort)
+            .put("globalSchoolId", asString(school?.opt("global_school_id")))
             .put("email", asString(child.opt("email")))
             .put("phone", asString(firstDefined(child.opt("phone"), child.opt("mobile_phone"))))
             .put("avatarUrl", asString(firstDefined(child.opt("avatar_url"), child.opt("avatarUrl"))))
@@ -644,10 +646,17 @@ object MeshCore {
         return summary
     }
 
-    fun normalizeMark(mark: JSONObject): JSONObject = JSONObject()
+    fun normalizeMark(mark: JSONObject): JSONObject {
+        val text = asString(firstDefined(mark.opt("value"), mark.opt("mark"))).trim()
+        val rawDate = asString(firstDefined(mark.opt("date"), mark.opt("created_at")))
+        val deadline = asString(mark.opt("point_date")).takeIf { it.isNotBlank() }?.let(::toIso)
+        val point = asBool(mark.opt("is_point")) || text.endsWith('.') || deadline != null
+        val due = deadline ?: rawDate.takeIf { point && it.isNotBlank() }?.let { addDays(toIso(it), 14) }
+        return JSONObject()
         .put("id", asString(firstDefined(mark.opt("id"), mark.opt("mark_id"))))
-        .put("value", asNullableDouble(firstDefined(mark.opt("value"), mark.opt("mark"))) ?: JSONObject.NULL)
-        .put("markText", asString(firstDefined(mark.opt("value"), mark.opt("mark"))))
+        .put("value", effectiveGrade(text, point, due, today()) ?: JSONObject.NULL)
+        .put("markText", text)
+        .put("pointDeadline", due ?: JSONObject.NULL)
         .put("subjectId", asString(firstDefined(mark.opt("subject_id"), mark.opt("subjectId"))))
         .put("subjectName", asString(firstDefined(mark.opt("subject_name"), mark.opt("subjectName"), "—")))
         .put("controlForm", asString(firstDefined(mark.opt("control_form_name"), mark.opt("controlForm"), "—")))
@@ -656,6 +665,7 @@ object MeshCore {
         .put("comment", asString(mark.opt("comment")))
         .put("isExam", asBool(firstDefined(mark.opt("is_exam"), mark.opt("isExam"))))
         .put("hasFiles", asBool(mark.opt("has_files")))
+    }
 
     /**
      * Нормализует ответ `/api/family/web/v1/subject_marks`.
@@ -687,13 +697,14 @@ object MeshCore {
                 periods.put(
                     JSONObject()
                         .put("title", asString(period.opt("title")))
-                        .put("start", asString(period.opt("start")))
-                        .put("end", asString(period.opt("end")))
+                        .put("start", asString(firstDefined(period.opt("start_iso"), period.opt("start"))))
+                        .put("end", asString(firstDefined(period.opt("end_iso"), period.opt("end"))))
                         .put(
                             "value",
                             asNullableDouble(firstDefined(period.opt("value"), period.opt("fixed_value")))
                                 ?: JSONObject.NULL
                         )
+                        .put("fixedMark", asString(period.opt("fixed_value")))
                         .put("dynamic", asString(period.opt("dynamic")))
                         .put("count", periodMarks.length())
                         .put("marks", periodMarks)
@@ -757,6 +768,8 @@ object MeshCore {
                             )
                         ) ?: JSONObject.NULL
                     )
+                    .put("fixedMark", asString(item.opt("fixed_value")))
+                    .put("yearMarkText", asString(firstDefined(item.opt("year_mark"), item.opt("yearMark"), item.opt("final_mark"))))
                     .put("dynamic", asString(item.opt("dynamic")))
                     .put("periods", periods)
                     .put("marks", JSONArray(sortedMarks))
@@ -805,13 +818,15 @@ object MeshCore {
             val rawPeriods = subject.optJSONArray("periods") ?: JSONArray()
             for (p in 0 until rawPeriods.length()) {
                 val period = rawPeriods.optJSONObject(p) ?: continue
-                val value = asNullableDouble(firstDefined(period.opt("final_mark"), period.opt("value")))
+                val rawValue = firstDefined(period.opt("final_mark"), period.opt("value"))
+                val value = asNullableDouble(rawValue)
                 periods.put(
                     JSONObject()
                         .put("id", asString(period.opt("id")))
                         .put("name", asString(firstDefined(period.opt("name"), Words.Period.text)))
                         .put("ordinal", asString(period.opt("ordinal")))
                         .put("value", value ?: JSONObject.NULL)
+                        .put("markText", asString(rawValue))
                         .put("start", asString(period.opt("start_date")))
                         .put("end", asString(period.opt("end_date")))
                 )
@@ -821,6 +836,7 @@ object MeshCore {
                     .put("subjectId", asString(subject.opt("id")))
                     .put("subjectName", asString(firstDefined(subject.opt("name"), "—")))
                     .put("yearMark", asNullableDouble(subject.opt("year_mark")) ?: JSONObject.NULL)
+                    .put("yearMarkText", asString(subject.opt("year_mark")))
                     .put(
                         "attestationMark",
                         asNullableDouble(subject.opt("intermediate_attestation_mark")) ?: JSONObject.NULL
@@ -897,15 +913,16 @@ object MeshCore {
                     .put("type", type)
                     .put("typeName", MeshCdz.typeLabel(type, material.optString("type_name")))
                     .put("title", title)
+                    .put("description", asString(material.opt("description")))
+                    .put("partnerName", asString((material.optJSONObject("partner") ?: material.optJSONObject("publishing_house"))?.opt("name")))
                     .put("actionId", material.optInt("action_id"))
                     .put("actionName", material.optString("action_name"))
                     .put("uuid", material.optString("uuid"))
-                    // Для launch-запроса МЭШ нужен uuid цифрового материала.
+                    .put("atomicId", asString(material.opt("atomic_id")))
                     .put("materialId", asString(firstDefined(material.opt("uuid"), material.opt("id"))))
                     .put("selectedMode", material.optString("selected_mode"))
                     .put("isCdz", isCdz)
-                    // Ссылки ЦДЗ без контекста ДЗ не засчитываются (§5 docs/mesh-cdz-api.md),
-                    // поэтому прямой url у ЦДЗ не отдаём — только запуск через launch.
+                    // Дневник открывает только результат попытки, полученный отдельно из LRS.
                     .put("url", if (isCdz) "" else urls.firstOrNull().orEmpty())
                     .put("urls", JSONArray(urls))
             )
@@ -966,6 +983,8 @@ object MeshCore {
             .put("description", asString(firstDefined(item.opt("description"), item.opt("homework"), item.opt("text"))))
             .put("assignedOn", if (assigned.isBlank()) JSONObject.NULL else toIso(assigned))
             .put("lessonDate", asString(firstDefined(item.opt("date"), item.opt("lesson_date_time"))).let { if (it.isBlank()) JSONObject.NULL else toIso(it) })
+            .put("dueAt", asString(firstDefined(item.opt("deadline"), item.opt("due_date"), due))
+                .takeIf { it.length >= 16 && (it[10] == 'T' || it[10] == ' ') } ?: JSONObject.NULL)
             .put("dueDate", if (due.isBlank()) JSONObject.NULL else toIso(due))
             .put("isDone", asBool(firstDefined(item.opt("is_done"), item.opt("isDone"))))
             .put("materials", materials)
@@ -1141,6 +1160,10 @@ object MeshCore {
                 JSONObject()
                     .put("date", toIso(asString(firstDefined(item.opt("date"), item.opt("day"), dayIso, defaultDate))))
                     .put("number", number ?: JSONObject.NULL)
+                    .put("lessonId", asString(firstDefined(lessonObj?.opt("schedule_item_id"), item.opt("schedule_item_id"),
+                        lessonObj?.opt("lesson_schedule_item_id"), item.opt("lesson_schedule_item_id"),
+                        lessonObj?.opt("lesson_id"), item.opt("lesson_id"), lessonObj?.opt("id"), item.opt("id"))))
+                    .put("source", asString(firstDefined(lessonObj?.opt("source"), item.opt("source"), type.takeIf { it == "AE" || it == "EC" }, "PLAN")))
                     .put("begin", if (begin.isBlank()) JSONObject.NULL else begin.take(5))
                     .put("end", if (end.isBlank()) JSONObject.NULL else end.take(5))
                     .put("subjectId", subjectId)

@@ -6,6 +6,10 @@ import ru.mesh.foss.core.*
 import ru.mesh.foss.data.*
 import ru.mesh.foss.ui.*
 import ru.mesh.foss.R
+import ru.mesh.foss.feature.services.StudyContent
+import ru.mesh.foss.feature.services.StudyRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,7 +48,17 @@ private data class FoodData(
  */
 @Composable
 fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
-    val scope = rememberCoroutineScope()
+    key(client, personId) { AccountFoodScreen(client, personId) }
+}
+
+private enum class FoodSection(val title: Words) {
+    MENU(Words.DailyMenu), BUFFET(Words.Buffet), HISTORY(Words.MealHistory)
+}
+
+@Composable
+private fun AccountFoodScreen(client: MeshClient, personId: String?) {
+    var section by remember { mutableStateOf(FoodSection.MENU) }
+    var refresh by remember { mutableIntStateOf(0) }
     var selectedDate by remember { mutableStateOf(MeshCore.defaultFeedingDate()) }
     var loading by remember { mutableStateOf(personId != null) }
     // Обновление свайпом «потянуть»: контент остаётся, крутится индикатор.
@@ -59,40 +72,37 @@ fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
     var freeMeal by remember { mutableStateOf(false) }
     var selectedKind by remember { mutableStateOf<Int?>(null) }
 
-    fun load() {
+    LaunchedEffect(client, personId, selectedDate, section, refresh) {
+        if (section != FoodSection.MENU) return@LaunchedEffect
         if (personId.isNullOrBlank()) {
             loading = false
             refreshing = false
-            return
+            return@LaunchedEffect
         }
         loading = true
         error = null
-        scope.launch {
-            try {
-                val data = withContext(Dispatchers.IO) {
-                    FoodData(
-                        state = client.getFoodState(personId),
-                        balances = client.getFoodBalance(personId),
-                        menu = client.getFoodMenu(personId, selectedDate, selectedDate),
-                        orders = client.getFoodOrders(personId, selectedDate, selectedDate)
-                    )
-                }
-                state = data.state
-                balances = data.balances
-                menuDays = data.menu
-                orders = data.orders
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = MeshCore.describeError(e)
-            } finally {
-                loading = false
-                refreshing = false
+        try {
+            val data = withContext(Dispatchers.IO) {
+                FoodData(
+                    state = client.getFoodState(personId),
+                    balances = client.getFoodBalance(personId),
+                    menu = client.getFoodMenu(personId, selectedDate, selectedDate),
+                    orders = client.getFoodOrders(personId, selectedDate, selectedDate)
+                )
             }
+            state = data.state
+            balances = data.balances
+            menuDays = data.menu
+            orders = data.orders
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = MeshCore.describeError(e)
+        } finally {
+            loading = false
+            refreshing = false
         }
     }
-
-    LaunchedEffect(personId, selectedDate) { load() }
 
     Column(
         modifier = Modifier
@@ -121,7 +131,11 @@ fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
             },
             onDateSelected = { selectedDate = it }
         )
-        Spacer(Modifier.height(4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FoodSection.entries.forEach { item ->
+                GlassFilterChip(section == item, { section = item }, { Text(item.title.text) })
+            }
+        }
 
         when {
             personId.isNullOrBlank() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -129,6 +143,34 @@ fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
                     ExpressiveLoading()
                     Spacer(Modifier.height(8.dp))
                     Text(Words.LoadingStudentProfile.text)
+                }
+            }
+            section == FoodSection.BUFFET -> key(selectedDate, section) {
+                StudyContent({ client.getBuffet(personId, selectedDate) }) { dishes ->
+                    LazyColumn(contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (dishes.isEmpty()) item { Text(Words.NoDataForThisDate.text) }
+                        items(dishes) { dish ->
+                            StudyRow(dish.name, listOf(dish.category, dish.price?.let(MeshCore::formatMoney)))
+                        }
+                    }
+                }
+            }
+            section == FoodSection.HISTORY -> key(selectedDate, section) {
+                val from = MeshCore.addDays(selectedDate, -29)
+                StudyContent({ client.getMealHistory(personId, from, selectedDate) }) { orders ->
+                    LazyColumn(contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { Text(listOf(from, selectedDate).joinToString(" – ") { DateText.formatDate(it, UiLanguage.locale) }) }
+                        if (orders.isEmpty()) item { Text(Words.NoData.text) }
+                        items(orders) { order ->
+                            val price = order.price ?: order.totalPrice
+                            val names = order.items.orEmpty().mapNotNull { it.complex?.name ?: it.dish?.name }
+                            StudyRow(names.joinToString(", ").ifBlank { Words.Order.text }, listOf(
+                                (order.deliveredAt ?: order.createdAt)?.let { DateText.formatDateTime(it, UiLanguage.locale) },
+                                if (order.orderType == 0 || price == 0L) Words.Subsidised.text else price?.let(MeshCore::formatMoney)))
+                        }
+                    }
                 }
             }
             loading && !refreshing -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -140,7 +182,7 @@ fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
             ) {
                 Text(error!!, color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(8.dp))
-                GlassButton(onClick = { load() }) { Text(Words.Retry.text) }
+                GlassButton(onClick = { refresh++ }) { Text(Words.Retry.text) }
             }
             else -> {
                 val day = MeshCore.foodDayFor(menuDays, selectedDate)
@@ -159,7 +201,7 @@ fun FoodScreen(store: SessionStore, client: MeshClient, personId: String?) {
                     .filter { it.optInt("kind", -1) == activeKind }
                 PullToRefreshBox(
                     isRefreshing = refreshing,
-                    onRefresh = { refreshing = true; load() },
+                    onRefresh = { refreshing = true; refresh++ },
                     modifier = Modifier.weight(1f)
                 ) {
                     LazyColumn(

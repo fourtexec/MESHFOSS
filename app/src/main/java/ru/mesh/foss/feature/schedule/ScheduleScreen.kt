@@ -2,12 +2,16 @@
 
 package ru.mesh.foss.feature.schedule
 
+import ru.mesh.foss.feature.settings.LocalDiaryRefresh
 import ru.mesh.foss.core.*
 import ru.mesh.foss.data.*
 import ru.mesh.foss.ui.*
 import ru.mesh.foss.feature.marks.MarkDetailDialog
 import ru.mesh.foss.R
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,7 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -36,42 +39,45 @@ fun ScheduleScreen(
     client: MeshClient,
     studentId: String?,
     personId: String? = null,
+    initialDate: String? = null,
     onHomeworkClick: (HomeworkTarget) -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE) }
+    val compact = prefs.getBoolean(ScheduleOption.COMPACT.key, false)
+    val hideExtra = prefs.getBoolean(ScheduleOption.HIDE_EXTRA.key, false)
+    val hideEmpty = prefs.getBoolean(ScheduleOption.HIDE_EMPTY.key, false)
     var loading by remember { mutableStateOf(studentId != null) }
     // Обновление свайпом «потянуть»: список остаётся, крутится индикатор.
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var lessons by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var selectedDate by remember { mutableStateOf(MeshCore.today()) }
+    var selectedDate by remember(initialDate) { mutableStateOf(initialDate ?: MeshCore.today()) }
+    var selectedLesson by remember(studentId, selectedDate) { mutableStateOf<JSONObject?>(null) }
     var selectedMarkId by remember { mutableStateOf<String?>(null) }
     val effectivePersonId = personId?.takeIf { it.isNotBlank() } ?: store.personId
 
-    fun load() {
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(client, studentId, selectedDate, hideExtra, reload, LocalDiaryRefresh.current) {
         if (studentId.isNullOrBlank()) {
             loading = false
             refreshing = false
-            return
+            return@LaunchedEffect
         }
         loading = true
         error = null
-        scope.launch {
-            try {
-                val arr = withContext(Dispatchers.IO) { client.getSchedule(studentId, selectedDate) }
-                lessons = (0 until arr.length()).map { arr.getJSONObject(it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = MeshCore.describeError(e)
-            } finally {
-                loading = false
-                refreshing = false
-            }
+        try {
+            val arr = withContext(Dispatchers.IO) { client.getSchedule(studentId, selectedDate) }
+            lessons = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { visibleScheduleSource(it.optString("source"), hideExtra) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = MeshCore.describeError(e)
+        } finally {
+            loading = false
+            refreshing = false
         }
     }
-
-    LaunchedEffect(studentId, selectedDate) { load() }
 
     Column(
         modifier = Modifier
@@ -88,6 +94,27 @@ fun ScheduleScreen(
             onNext = { selectedDate = MeshCore.addDays(selectedDate, 1) },
             onDateSelected = { selectedDate = it }
         )
+        val week = remember(selectedDate) {
+            val weekday = MeshCore.parseIso(selectedDate).get(java.util.Calendar.DAY_OF_WEEK)
+            val monday = MeshCore.addDays(selectedDate, -((weekday + 5) % 7))
+            (0..6).map { MeshCore.addDays(monday, it) }
+        }
+        var availableDays by remember(client, effectivePersonId, week.first(), hideExtra, hideEmpty) { mutableStateOf<Set<String>?>(null) }
+        LaunchedEffect(client, effectivePersonId, week.first(), hideExtra, hideEmpty, reload, LocalDiaryRefresh.current) {
+            if (hideEmpty && !effectivePersonId.isNullOrBlank()) {
+                try {
+                    availableDays = withContext(Dispatchers.IO) { client.getWeekScheduleDays(effectivePersonId, week.first(), week.last(), hideExtra) }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { availableDays = null }
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            week.filter { availableDays?.contains(it) != false }.forEach { day ->
+                GlassFilterChip(day == selectedDate, { selectedDate = day }, {
+                    Text(java.text.SimpleDateFormat("EE d", UiLanguage.locale).format(MeshCore.parseIso(day).time))
+                })
+            }
+        }
         Spacer(Modifier.height(4.dp))
 
         when {
@@ -107,7 +134,7 @@ fun ScheduleScreen(
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(8.dp))
-                    GlassButton(onClick = { load() }) { Text(Words.Retry.text) }
+                    GlassButton(onClick = { reload++ }) { Text(Words.Retry.text) }
                 }
             }
             lessons.none { it.optString("subject").let { s -> s.isNotBlank() && s != "—" } } ->
@@ -116,7 +143,7 @@ fun ScheduleScreen(
                 }
             else -> PullToRefreshBox(
                 isRefreshing = refreshing,
-                onRefresh = { refreshing = true; load() },
+                onRefresh = { refreshing = true; reload++ },
                 modifier = Modifier.weight(1f)
             ) {
                 LazyColumn(
@@ -131,11 +158,11 @@ fun ScheduleScreen(
                     val homework = lesson.optString("homework")
 
                     GlassCard(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = if (compact) 1.dp else 4.dp).clickable { selectedLesson = lesson },
                         tint = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             // M3E: время урока — выразительная тональная пилюля.
@@ -186,14 +213,14 @@ fun ScheduleScreen(
                                     room.takeIf { it.isNotBlank() },
                                     teacher.takeIf { it.isNotBlank() }
                                 ).joinToString(" · ")
-                                if (details.isNotBlank()) {
+                                if (!compact && details.isNotBlank()) {
                                     Text(
                                         details,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (homework.isNotBlank()) {
+                                if (!compact && homework.isNotBlank()) {
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         Words.Homework(homework),
@@ -252,6 +279,10 @@ fun ScheduleScreen(
         }
     }
 
+    selectedLesson?.let { lesson ->
+        LessonSheet(lesson, client, studentId, effectivePersonId, onMark = { selectedMarkId = it }, onDismiss = { selectedLesson = null })
+    }
+
     selectedMarkId?.let { id ->
         MarkDetailDialog(
             markId = id,
@@ -260,6 +291,71 @@ fun ScheduleScreen(
             store = store,
             onDismiss = { selectedMarkId = null }
         )
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun LessonSheet(lesson: JSONObject, client: MeshClient, studentId: String?, personId: String?, onMark: (String) -> Unit, onDismiss: () -> Unit) {
+    val id = lesson.optString("lessonId").toLongOrNull()
+    var details by remember(lesson) { mutableStateOf<ru.mesh.foss.data.model.LessonDetails?>(null) }
+    var error by remember(lesson) { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(client, lesson, attempt) {
+        if (id == null || studentId.isNullOrBlank() || personId.isNullOrBlank()) return@LaunchedEffect
+        loading = true
+        error = null
+        try {
+            details = withContext(Dispatchers.IO) { client.getLesson(id, studentId, personId, lesson.optString("source", "PLAN")) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = MeshCore.describeError(e)
+        } finally {
+            loading = false
+        }
+    }
+    var uploading by remember { mutableStateOf(false) }
+    val sheet = rememberModalBottomSheetState(confirmValueChange = { !uploading || it != SheetValue.Hidden })
+    ModalBottomSheet(onDismissRequest = { if (!uploading) onDismiss() }, sheetState = sheet) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(lesson.optString("subject"), style = MaterialTheme.typography.headlineSmall)
+            listOf("room", "teacher", "homework").map { lesson.optString(it) }.filter { it.isNotBlank() }.forEach { Text(it) }
+            if (loading) ExpressiveLoading()
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text(Words.Retry.text) }
+            }
+            val lessonMarks = details?.marks.orEmpty().ifEmpty {
+                lesson.optJSONArray("marks")?.let { marks ->
+                    (0 until marks.length()).mapNotNull { index ->
+                        marks.optJSONObject(index)?.let { mark ->
+                            ru.mesh.foss.data.model.LessonGrade(mark.optString("id"), mark.optString("markText"), mark.nullableDouble("weight"))
+                        }
+                    }
+                }.orEmpty()
+            }
+            if (lessonMarks.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    lessonMarks.forEach { mark ->
+                        val text = mark.text.orEmpty()
+                        Box(Modifier.clickable(enabled = !mark.id.isNullOrBlank() && !uploading) { mark.id?.let(onMark) }) {
+                            WeightedGradeBadge(text, text.removeSuffix("*").removeSuffix(".").toDoubleOrNull(), mark.weight ?: 1.0)
+                        }
+                    }
+                }
+            }
+            details?.details?.title?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+            val tasks = details?.homeworks.orEmpty()
+            tasks.mapNotNull { it.text }.distinct().filter { it != lesson.optString("homework") }.forEach { Text(it) }
+            val materials = details?.details?.materials.orEmpty() + tasks.flatMap { it.materials.orEmpty() }
+            materials.mapNotNull { it.title }.distinct().forEach { Text(it) }
+            val student = studentId?.toLongOrNull()
+            if (details != null && id != null && id > 0 && student != null && student > 0) {
+                key(client, student, id) { LessonPhotoUpload(client, student, id, uploading) { uploading = it } }
+            }
+        }
     }
 }
 

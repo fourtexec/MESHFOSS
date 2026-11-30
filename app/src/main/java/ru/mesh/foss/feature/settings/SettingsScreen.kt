@@ -8,12 +8,16 @@ import ru.mesh.foss.ui.*
 import ru.mesh.foss.R
 import ru.mesh.foss.feature.profile.*
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import ru.mesh.foss.app.MarkAlertsWorker
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +43,11 @@ import org.json.JSONObject
 fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var markAlerts by remember(store) { mutableStateOf(store.markAlertsEnabled && MarkAlertsWorker.permitted(context)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        markAlerts = granted
+        MarkAlertsWorker.configure(context, store, granted)
+    }
     var refreshing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -57,9 +66,6 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
         mutableStateOf(prefs.getString("theme_colors", "67E8F9,071923,102A3A") ?: "67E8F9,071923,102A3A")
     }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
-    var cdzInApp by remember {
-        mutableStateOf(prefs.getBoolean(MeshCdz.PREF_IN_APP, MeshCdz.IN_APP_DEFAULT))
-    }
     var moskvenokLog by remember { mutableStateOf(MeshLog.enabled) }
     var showMoskvenokLog by remember { mutableStateOf(false) }
     var showLiquidLagWarning by remember { mutableStateOf(false) }
@@ -204,6 +210,8 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                 }
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        ExpressiveAppearanceSettings()
                     }
                     "app" -> {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -216,6 +224,30 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                     if (store.isEncrypted()) Words.Encrypted.text else Words.Private.text
                                 )
                                 SettingsRow(Words.NameCache.text, Words.Enabled.text)
+                                if (!client.previewMode) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(Words.MarkAlerts.text, Modifier.weight(1f))
+                                        GlassSwitch(checked = markAlerts, onCheckedChange = { enabled ->
+                                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 && !MarkAlertsWorker.permitted(context)) {
+                                                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                markAlerts = enabled && MarkAlertsWorker.permitted(context)
+                                                MarkAlertsWorker.configure(context, store, markAlerts)
+                                            }
+                                        })
+                                    }
+                                }
+                                if (markAlerts && !client.previewMode) NotificationSettings(store)
+                                ru.mesh.foss.feature.schedule.SchedulePreferences(prefs)
+                                SyncSettings(prefs)
+                                Text(Words.ExpressiveCredit.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,
+                                            Uri.parse("https://github.com/ametistik1337/mesh_expressive"))) }
+                                    }.padding(vertical = 8.dp))
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -230,31 +262,6 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                         onCheckedChange = { value ->
                                             hapticsEnabled = value
                                             prefs.edit().putBoolean("haptics_enabled", value).apply()
-                                        }
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            Words.CdzOpenInApp.text,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            Words.CdzOpenInAppHint.text,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    GlassSwitch(
-                                        checked = cdzInApp,
-                                        onCheckedChange = { value ->
-                                            cdzInApp = value
-                                            prefs.edit()
-                                                .putBoolean(MeshCdz.PREF_IN_APP, value)
-                                                .apply()
                                         }
                                     )
                                 }

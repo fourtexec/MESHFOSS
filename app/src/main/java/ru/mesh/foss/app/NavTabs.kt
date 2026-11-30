@@ -21,12 +21,14 @@ object NavTabs {
 
     val ALL = listOf(
         "ranking", "marks", "homeworks", "schedule",
-        "attendance", "moskvenok", "olympiads", "portfolio", "food", "settings"
+        "attendance", "moskvenok", "olympiads", "portfolio", "food", "dashboard", "search", "services", "settings"
     )
     val DEFAULT_BOTTOM = listOf("ranking", "marks", "homeworks", "schedule")
-    val DEFAULT_MORE = listOf("attendance", "moskvenok", "olympiads", "portfolio", "food", "settings")
+    val DEFAULT_MORE = listOf("attendance", "moskvenok", "olympiads", "portfolio", "food", "dashboard", "search", "services", "settings")
 
     fun label(key: String): String = when (key) {
+        "dashboard" -> Words.Dashboard.text
+        "search" -> Words.OlympiadSearch.text
         "ranking" -> Words.Ranking.text
         "marks" -> Words.GradesTab.text
         "homeworks" -> Words.Tasks.text
@@ -35,6 +37,7 @@ object NavTabs {
         "moskvenok" -> Words.Moskvenok.text
         "olympiads" -> Words.Olympiads.text
         "portfolio" -> Words.Portfolio.text
+        "services" -> Words.SchoolServices.text
         "food" -> Words.MealsAndBalance.text
         "settings" -> Words.Settings.text
         else -> Words.More.text
@@ -49,6 +52,7 @@ object NavTabs {
         "moskvenok" -> R.drawable.ic_nav_moskvenok
         "olympiads" -> R.drawable.ic_nav_olympiads
         "portfolio" -> R.drawable.ic_nav_portfolio
+        "services" -> R.drawable.ic_nav_more
         "food" -> R.drawable.ic_nav_food
         "settings" -> R.drawable.ic_settings
         else -> R.drawable.ic_nav_more

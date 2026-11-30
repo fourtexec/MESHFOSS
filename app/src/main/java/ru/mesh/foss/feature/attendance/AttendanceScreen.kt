@@ -26,6 +26,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import ru.mesh.foss.core.AttendanceFilter
+import ru.mesh.foss.ui.GlassFilterChip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,7 +67,7 @@ fun AttendanceScreen(
     modifier: Modifier = Modifier,
 ) {
     val vm: AttendanceViewModel = viewModel(
-        key = "attendance:${studentId.orEmpty()}:${personId.orEmpty()}",
+        key = "attendance:${System.identityHashCode(client)}:${client.profileId.orEmpty()}:${studentId.orEmpty()}:${personId.orEmpty()}",
         factory = AttendanceViewModel.factory(client, studentId, personId),
     )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -78,7 +84,7 @@ fun AttendanceScreen(
                 ExpressiveLoading()
             }
             state.error != null -> ErrorCard(state.error!!, vm::refresh)
-            else -> AttendanceBody(state.snapshot)
+            else -> AttendanceBody(state.snapshot, client, studentId, personId)
         }
     }
 }
@@ -131,7 +137,7 @@ private fun WeekHeader(
 }
 
 @Composable
-private fun AttendanceBody(snapshot: AttendanceSnapshot?) {
+private fun AttendanceBody(snapshot: AttendanceSnapshot?, client: MeshClient, student: String?, person: String?) {
     if (snapshot == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(Words.NoData.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,10 +145,12 @@ private fun AttendanceBody(snapshot: AttendanceSnapshot?) {
         return
     }
 
-    val absences = remember(snapshot) { snapshot.absences.attendance.associateBy { it.date } }
+    var filter by remember { mutableStateOf(AttendanceFilter.ALL) }
+    var medical by remember { mutableStateOf(false) }
+    val absences = remember(snapshot, filter) { filter.apply(snapshot.absences.attendance).associateBy { it.date } }
     val visits = remember(snapshot) { snapshot.visits.payload.associateBy { it.date } }
-    val dates = remember(absences, visits) {
-        (absences.keys + visits.keys).sortedDescending()
+    val dates = remember(absences, visits, filter) {
+        (if (filter == AttendanceFilter.ALL) absences.keys + visits.keys else absences.keys).sortedDescending()
     }
     val absenceCount = snapshot.absences.attendance.sumOf { it.lessons.size }
 
@@ -169,7 +177,32 @@ private fun AttendanceBody(snapshot: AttendanceSnapshot?) {
                 )
             }
         }
-        if (dates.isEmpty()) {
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AttendanceFilter.entries.forEach { choice ->
+                    GlassFilterChip(!medical && filter == choice, { medical = false; filter = choice }, { Text(choice.label.text) })
+                }
+                if (student != null && person != null) GlassFilterChip(medical, { medical = true }, { Text(Words.MedicalRecords.text) })
+            }
+        }
+        if (medical && student != null && person != null) {
+            item(key = "medical-${snapshot.from}") {
+                ru.mesh.foss.feature.services.StudyContent({ ru.mesh.foss.core.medicalIntervals(
+                    client.getMedicalRecords(student, person, snapshot.from, snapshot.to)) }) { intervals ->
+                    Column {
+                        if (intervals.isEmpty()) Text(Words.NoData.text)
+                        intervals.forEach { span ->
+                            val title = when (span.type) {
+                                "SICK" -> Words.SickLeave
+                                "EXEMPT" -> Words.Exemption
+                                else -> Words.MedicalRecords
+                            }
+                            Text(title.text + " · " + listOf(span.from, span.to).distinct().joinToString(" – ") { dateLabel(it) })
+                        }
+                    }
+                }
+            }
+        } else if (dates.isEmpty()) {
             item {
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text(
@@ -250,7 +283,8 @@ private fun DayCard(date: String, absence: AttendanceDay?, visit: VisitDay?) {
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
-                            lesson.subjectName.orEmpty().ifBlank { Words.Lesson.text },
+                            listOfNotNull(lesson.subjectName.orEmpty().ifBlank { Words.Lesson.text },
+                                listOfNotNull(lesson.beginTime, lesson.endTime).joinToString("–").takeIf { it.isNotBlank() }).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         val reason = lesson.description

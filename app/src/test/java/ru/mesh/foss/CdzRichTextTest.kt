@@ -1,14 +1,11 @@
 package ru.mesh.foss
 
 import ru.mesh.foss.feature.cdz.CdzHtmlBlock
-import ru.mesh.foss.feature.cdz.CdzInlineSelection
 import ru.mesh.foss.feature.cdz.cdzAtomicMediaType
 import ru.mesh.foss.feature.cdz.gapAnswers
-import ru.mesh.foss.feature.cdz.hasAnswer
 import ru.mesh.foss.feature.cdz.imageGapPositions
 import ru.mesh.foss.feature.cdz.imageGapSelection
 import ru.mesh.foss.feature.cdz.hasVisibleAnswer
-import ru.mesh.foss.feature.cdz.inlineAnswer
 import ru.mesh.foss.feature.cdz.inlineSelections
 import ru.mesh.foss.feature.cdz.inlineTextBlockStarts
 import ru.mesh.foss.feature.cdz.isInlineChoice
@@ -19,7 +16,7 @@ import ru.mesh.foss.feature.cdz.parseInlineChoices
 import ru.mesh.foss.feature.cdz.parseMath
 import ru.mesh.foss.feature.cdz.parseMathContent
 import ru.mesh.foss.feature.cdz.parseOptions
-import ru.mesh.foss.feature.cdz.parseTasks
+import ru.mesh.foss.feature.cdz.parseResultTasks
 import ru.mesh.foss.feature.cdz.parseTextSpans
 import ru.mesh.foss.feature.cdz.textAnswers
 import ru.mesh.foss.feature.cdz.textInputAnswers
@@ -332,7 +329,6 @@ class CdzRichTextTest {
 
         assertEquals(listOf("12", "34"), textInputAnswers(answer))
         assertTrue(hasVisibleAnswer(answer))
-        assertTrue(hasAnswer(answer))
     }
 
     @Test
@@ -437,7 +433,6 @@ class CdzRichTextTest {
 
         assertEquals(listOf(1, 3), imageGapSelection(payload, positions))
         assertTrue(hasVisibleAnswer(payload))
-        assertTrue(hasAnswer(payload))
     }
 
     @Test
@@ -544,7 +539,7 @@ class CdzRichTextTest {
     }
 
     @Test
-    fun `inline choices round trip through server answer`() {
+    fun `inline choices read the saved server answer`() {
         val inline = JSONObject()
             .put("position_id", "position-1")
             .put("text_id", "text-1")
@@ -565,23 +560,9 @@ class CdzRichTextTest {
         assertEquals(1, choices.size)
         assertEquals("position-1", choices.single().positionId)
 
-        val body = inlineAnswer(
-            "answer/inline/choice/single",
-            listOf(
-                CdzInlineSelection(
-                    textId = choices.single().textId,
-                    positionId = choices.single().positionId,
-                    optionId = choices.single().options.single().id,
-                )
-            ),
-        )
-        val saved = body.getJSONArray("text_position_answer").getJSONObject(0)
-
-        assertEquals("text-1", saved.getString("text_id"))
-        assertEquals("position-1", saved.getString("position_id"))
-        assertEquals("option-1", saved.getString("id"))
+        val body = JSONObject("""{"text_position_answer":[{"text_id":"text-1","position_id":"position-1","id":"option-1"}]}""")
         assertEquals("option-1", inlineSelections(body)["position-1"])
-        assertTrue(hasAnswer(body))
+        assertTrue(hasVisibleAnswer(body))
         assertTrue(isInlineChoice("answer/inline/choice/single"))
     }
 
@@ -593,8 +574,8 @@ class CdzRichTextTest {
             .put("answer", JSONObject().put("type", "answer/string"))
             .put("question_elements", JSONArray())
 
-        val attempt = JSONObject().put(
-            "challenge_test_groups",
+        val result = JSONObject().put(
+            "results",
             JSONArray()
                 .put(
                     JSONObject()
@@ -613,6 +594,6 @@ class CdzRichTextTest {
                 )
         )
 
-        assertEquals(listOf(11L, 10L, 12L), parseTasks(attempt).map { it.id })
+        assertEquals(listOf(11L, 10L, 12L), parseResultTasks(result).map { it.id })
     }
 }

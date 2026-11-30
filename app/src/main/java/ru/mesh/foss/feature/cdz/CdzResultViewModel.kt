@@ -1,6 +1,5 @@
 package ru.mesh.foss.feature.cdz
 
-import ru.mesh.foss.core.MeshLog
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.data.CdzNativeClient
 
@@ -57,7 +56,6 @@ class CdzResultViewModel(
                 }
                 val api = CdzNativeClient.fromSession(getApplication(), resultUrl)
                 val refreshed = withContext(Dispatchers.IO) { api.refreshSession() }
-                MeshLog.log("CDZ", "result: refresh=$refreshed attempt=$attemptId")
                 if (!refreshed) {
                     error = Words.CdzNativeError.text
                     return@launch
@@ -73,14 +71,10 @@ class CdzResultViewModel(
                 val parsed = parseResultTasks(raw)
                 info = attempt
                 tasks = parsed
-                MeshLog.log(
-                    "CDZ",
-                    "result: attempt=$attemptId tasks=${parsed.size} " +
-                        "score=${attempt.optInt("got_score", -1)}/${attempt.optInt("max_score", -1)}"
-                )
-            } catch (failure: Exception) {
-                MeshLog.error("CDZ", failure)
-                error = failure.message ?: failure.javaClass.simpleName
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = Words.CdzNativeError.text
             } finally {
                 loading = false
             }

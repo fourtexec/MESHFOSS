@@ -431,6 +431,7 @@ private class QrLoginClient {
  */
 @Composable
 fun QrLoginPanel(
+    store: SessionStore,
     onLogin: (String) -> Unit,
     loading: Boolean = false,
     onLink: (String?) -> Unit = {},
@@ -450,7 +451,6 @@ fun QrLoginPanel(
     var job by remember { mutableStateOf<Job?>(null) }
     var autoOpenJob by remember { mutableStateOf<Job?>(null) }
     var countdown by remember { mutableIntStateOf(0) }
-    val store = remember { SessionStore(context) }
     var restoring by remember { mutableStateOf(false) }
     var restoreHint by remember { mutableStateOf<String?>(null) }
 

@@ -1,6 +1,7 @@
 package ru.mesh.foss.ui
 
 import ru.mesh.foss.core.*
+import ru.mesh.foss.feature.settings.LocalAppearance
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -408,7 +409,7 @@ fun GlassCard(
             modifier = modifier,
             shape = cardShape,
             colors = CardDefaults.cardColors(
-                containerColor = container,
+                containerColor = LocalAppearance.current.let { if (it.wallpaper == null) container else container.copy(alpha = container.alpha * it.cardOpacity) },
                 contentColor = scheme.onSurface
             ),
             border = border,
