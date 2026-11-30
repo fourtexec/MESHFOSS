@@ -111,6 +111,9 @@ jobs:
               VERSION_NAME="${GITHUB_REF_NAME#v}"
               if [ "${GITHUB_EVENT_NAME}" = "push" ]; then PUBLISH="release"; fi
               ;;
+            refs/pull/*)
+              VERSION_NAME="$(node -p "require('./package.json').version")-rc.${VERSION_CODE}"
+              ;;
             *)
               # База версии — ближайший тег vX.Y.Z (суффиксы -beta и т.п. отрезаем).
               BASE="$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null | sed -E 's/^v([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
@@ -212,6 +215,15 @@ jobs:
 
       - name: Подготовить APK для релиза
         run: cp app/build/outputs/apk/release/app-release.apk "mesh-ranker-${VERSION_NAME}.apk"
+
+      - name: Signed phone test candidate
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshfoss-phone-candidate
+          path: mesh-ranker-${{ steps.version.outputs.version_name }}.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Релиз по тэгу
         # Новая версия создаётся только по тэгу v*.
