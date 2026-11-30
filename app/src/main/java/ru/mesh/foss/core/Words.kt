@@ -17,6 +17,7 @@ internal enum class Words(
         "Egyes funkciók a MESH Expressive alkalmazásból származnak · ametistik1337",
         "Incluye funciones adaptadas de MESH Expressive · ametistik1337",
         "Certaines fonctions proviennent de MESH Expressive · ametistik1337"),
+    NavigateBack("Назад", "Back", "Vissza", "Atrás", "Retour"),
     Dashboard("Дневник", "Diary", "Napló", "Diario", "Carnet"),
     Offline("Офлайн", "Offline", "Offline", "Sin conexión", "Hors ligne"),
     MarkAlerts("Уведомления об оценках", "Grade notifications", "Értesítések a jegyekről", "Avisos de calificaciones", "Notifications de notes"),

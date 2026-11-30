@@ -224,14 +224,18 @@ class PhoneDemoTest {
         ui.onNode(result).performScrollTo().assertIsDisplayed().performClick()
         destination("services")
         data("Робототехника")
-        ui.waitUntil("Клавиатура скрыта после перехода к кружкам", timeoutMillis = 10_000) {
+        ui.waitUntil("Переход к кружкам завершён и клавиатура скрыта", timeoutMillis = 10_000) {
+            !exists(hasTestTag("screen-search")) &&
             ui.runOnIdle {
-                ViewCompat.getRootWindowInsets(ui.activity.window.decorView)
-                    ?.isVisible(WindowInsetsCompat.Type.ime()) == false
+                val window = ui.activity.window.decorView
+                window.hasWindowFocus() &&
+                    ViewCompat.getRootWindowInsets(window)?.isVisible(WindowInsetsCompat.Type.ime()) == false
             }
         }
-        back()
+        visible(hasContentDescription(Words.NavigateBack.text) and hasClickAction()).performClick()
         destination("search")
+        visible(field and hasText(Words.Clubs.text))
+        ui.onNode(result).assertIsDisplayed()
     }
 
     @Test fun eachSchoolServiceRendersDemoData() {

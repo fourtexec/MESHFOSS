@@ -637,6 +637,15 @@ fun MainScaffold(
             navigateTo(NavState(tab = key))
         }
     }
+    val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val isDetail = backStack.isNotEmpty() && (backStack.last().tab == "search" ||
+        currentTab == "search" || currentTab == "settings" || serviceTarget != null ||
+        marksSubjectId != null || scheduleDate != null || currentTab == "homeworks" && backStack.last().tab == "dashboard")
+    val up: (@Composable () -> Unit)? = if (isDetail) {
+        { IconButton(onClick = { dispatcher?.onBackPressed() }) {
+            Icon(painterResource(R.drawable.ic_back_diary), Words.NavigateBack.text)
+        } }
+    } else null
     val topActions: @Composable RowScope.() -> Unit = {
         if (isPreview) {
             IconButton(onClick = onLogout) {
@@ -657,7 +666,7 @@ fun MainScaffold(
                 Text(Words.Ranking.text)
             }
         }
-        IconButton(onClick = { navigateTo(NavState(tab = "settings")) }) {
+        if (currentTab != "settings") IconButton(onClick = { navigateTo(NavState(tab = "settings")) }) {
             Icon(
                 painter = painterResource(R.drawable.ic_settings),
                 contentDescription = Words.SettingsAndProfile.text
@@ -721,10 +730,11 @@ fun MainScaffold(
                 return@Scaffold
             }
             if (liquid) {
-                LiquidTopBar(screenTitle, topActions)
+                LiquidTopBar(screenTitle, topActions, up)
                 return@Scaffold
             }
             TopAppBar(
+                navigationIcon = { up?.invoke() },
                 title = {
                     Text(
                         screenTitle,
