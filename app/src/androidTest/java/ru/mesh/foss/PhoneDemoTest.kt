@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -215,7 +216,10 @@ class PhoneDemoTest {
         open("search")
         val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("screen-search"))
         visible(field).performTextInput(Words.Clubs.text)
-        clickText(Words.Clubs.text)
+        val result = hasText(Words.Clubs.text) and hasAnyAncestor(hasTestTag("screen-search")) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        await(result)
+        ui.onNode(result).performScrollTo().assertIsDisplayed().performClick()
         destination("services")
         data("Робототехника")
         back()
