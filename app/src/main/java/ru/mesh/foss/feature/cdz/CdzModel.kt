@@ -4,22 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Чистая модель задания ЦДЗ: без Android/Compose.
- *
- * Парсинг отделён от экрана и сетевого клиента, поэтому его легко покрыть
- * тестами и переиспользовать в других режимах (просмотр результата, черновики).
- */
-data class CdzTask(
-    val id: Long,
-    val group: Int,
-    val order: Int,
-    val type: String,
-    val question: JSONArray,
-    val answer: JSONObject,
-    val serverAnswer: JSONObject?,
-)
-
-/**
  * Стилевой диапазон API (`text_styles`).
  *
  * Позиции приходят в UTF-16 координатах исходной строки. Диапазон намеренно
@@ -153,61 +137,6 @@ data class CdzInlineChoice(
     val options: List<CdzOption>,
 )
 
-/** Выбранный вариант для одного пропуска inline-задания. */
-data class CdzInlineSelection(
-    val textId: String,
-    val positionId: String,
-    val optionId: String,
-)
-
-/** Стабильный порядок заданий: группа, затем task_order внутри группы. */
-fun parseTasks(attempt: JSONObject): List<CdzTask> {
-    data class IndexedTask(
-        val groupOrder: Int,
-        val groupIndex: Int,
-        val taskIndex: Int,
-        val task: JSONObject,
-    )
-
-    val indexed = mutableListOf<IndexedTask>()
-    val groups = attempt.optJSONArray("challenge_test_groups") ?: return emptyList()
-    for (groupIndex in 0 until groups.length()) {
-        val group = groups.optJSONObject(groupIndex) ?: continue
-        val groupOrder = group.optInt("test_group_num", groupIndex)
-        val tasks = group.optJSONArray("challenge_tasks") ?: continue
-        for (taskIndex in 0 until tasks.length()) {
-            val task = tasks.optJSONObject(taskIndex) ?: continue
-            if (task.optLong("id") > 0L) {
-                indexed += IndexedTask(groupOrder, groupIndex, taskIndex, task)
-            }
-        }
-    }
-    return indexed
-        .sortedWith(
-            compareBy(
-                { it.groupOrder },
-                { it.groupIndex },
-                // task_order задаётся внутри группы; отсутствие поля не должно
-                // выбрасывать задание в конец.
-                { it.task.optInt("task_order", it.taskIndex) },
-                { it.taskIndex },
-            )
-        )
-        .map { indexedTask ->
-            val task = indexedTask.task
-            val answer = task.optJSONObject("answer") ?: JSONObject()
-            CdzTask(
-                id = task.optLong("id"),
-                group = indexedTask.groupOrder,
-                order = task.optInt("task_order", indexedTask.taskIndex),
-                type = answerType(answer),
-                question = task.optJSONArray("question_elements") ?: JSONArray(),
-                answer = answer,
-                serverAnswer = task.optJSONObject("user_answer"),
-            )
-        }
-}
-
 /**
  * Общее условие группы (`groups_context_info`).
  *
@@ -323,117 +252,6 @@ fun parseResultTasks(result: JSONObject): List<CdzResultTask> {
 
 private fun optionalDouble(json: JSONObject, key: String): Double =
     if (json.has(key) && !json.isNull(key)) json.optDouble(key, -1.0) else -1.0
-
-/**
- * Задание считается тем же, если совпадают id, тип, условие и структура ответа.
- *
- * В результате сервер скрывает правильный ответ (`right_answer`,
- * `correct_answer`), поэтому эти поля не сравниваем: иначе полностью
- * одинаковое задание никогда бы не совпало. Порядок вариантов в
- * `answer.options` может отличаться — сервер вправе перемешать их между
- * попытками; остальные массивы сравниваются с учётом порядка.
- */
-fun sameCdzTask(current: CdzTask, previous: CdzResultTask): Boolean {
-    if (current.id != previous.id) return false
-    if (current.type != answerType(previous.answer)) return false
-    if (!jsonEquivalent(current.question, previous.question)) return false
-    return sameCdzAnswer(current.answer, previous.answer)
-}
-
-/** Автоматически проверенный ответ без ожидания учителя. */
-fun isCorrectCdzResult(task: CdzResultTask): Boolean =
-    task.status != "AWAIT_FOR_REVIEW" &&
-        task.feedback?.optString("correctness")?.trim()
-            ?.equals("CORRECT", ignoreCase = true) == true
-
-/**
- * Локальные ответы, которые можно подставить из прошлых попыток.
- *
- * [previous] должен идти от новой попытки к старой: при нескольких верных
- * ответах на одно задание побеждает самый свежий. Возвращаются только
- * черновики — вызывающий код не должен добавлять их в `saved`, пока ученик
- * сам не нажмёт «Сохранить».
- */
-fun prefillAnswers(
-    tasks: List<CdzTask>,
-    previous: List<CdzResultTask>,
-    draft: Map<Long, JSONObject>,
-    saved: Set<Long>,
-): Map<Long, JSONObject> {
-    val correct = previous.filter { isCorrectCdzResult(it) && hasVisibleAnswer(it.userAnswer) }
-    val result = LinkedHashMap<Long, JSONObject>()
-    tasks.forEach { task ->
-        if (task.serverAnswer != null || task.id in saved) return@forEach
-        if (hasAnswer(draft[task.id] ?: JSONObject())) return@forEach
-        val source = correct.firstOrNull { sameCdzTask(task, it) } ?: return@forEach
-        val answer = source.userAnswer ?: return@forEach
-        result[task.id] = JSONObject(answer.toString())
-    }
-    return result
-}
-
-private val cdzHiddenAnswerKeys = setOf(
-    "right_answer",
-    "correct_answer",
-    "detail_correctness",
-    "hideCorrectAnswer",
-    "answer_feedback",
-)
-
-private fun sameCdzAnswer(first: JSONObject, second: JSONObject): Boolean {
-    val firstKeys = first.keys().asSequence()
-        .filterNot { it in cdzHiddenAnswerKeys }
-        .toSet()
-    val secondKeys = second.keys().asSequence()
-        .filterNot { it in cdzHiddenAnswerKeys }
-        .toSet()
-    if (firstKeys != secondKeys) return false
-    return firstKeys.all { key ->
-        if (key == "options") {
-            jsonEquivalentOptions(first.optJSONArray(key), second.optJSONArray(key))
-        } else {
-            jsonEquivalent(first.opt(key), second.opt(key))
-        }
-    }
-}
-
-/** Варианты ответа сравниваются как множество: их порядок сервер может менять. */
-private fun jsonEquivalentOptions(first: JSONArray?, second: JSONArray?): Boolean {
-    if (first == null || second == null) return first == null && second == null
-    if (first.length() != second.length()) return false
-    val remaining = (0 until second.length()).map { second.opt(it) }.toMutableList()
-    for (index in 0 until first.length()) {
-        val item = first.opt(index)
-        val match = remaining.indexOfFirst { jsonEquivalent(item, it) }
-        if (match < 0) return false
-        remaining.removeAt(match)
-    }
-    return true
-}
-
-private fun jsonEquivalent(first: Any?, second: Any?): Boolean {
-    val firstNull = first == null || first === JSONObject.NULL
-    val secondNull = second == null || second === JSONObject.NULL
-    if (firstNull || secondNull) return firstNull && secondNull
-    if (first is JSONObject && second is JSONObject) {
-        val firstKeys = first.keys().asSequence()
-            .filterNot { it in cdzHiddenAnswerKeys }
-            .toSet()
-        val secondKeys = second.keys().asSequence()
-            .filterNot { it in cdzHiddenAnswerKeys }
-            .toSet()
-        if (firstKeys != secondKeys) return false
-        return firstKeys.all { key -> jsonEquivalent(first.opt(key), second.opt(key)) }
-    }
-    if (first is JSONArray && second is JSONArray) {
-        if (first.length() != second.length()) return false
-        return (0 until first.length()).all { index ->
-            jsonEquivalent(first.opt(index), second.opt(index))
-        }
-    }
-    if (first is Number && second is Number) return first.toDouble() == second.toDouble()
-    return first == second
-}
 
 /** `answer.type`; в старых ответах встречается просто `type`. */
 fun answerType(answer: JSONObject): String =
@@ -914,25 +732,6 @@ fun parseTableValues(answer: JSONObject?): Map<Pair<Int, Int>, String> {
     return result
 }
 
-/** Тело ответа `answer/table` в формате сервера. */
-fun tableAnswer(type: String, values: Map<Pair<Int, Int>, String>): JSONObject {
-    val cells = JSONObject()
-    values.toSortedMap(compareBy<Pair<Int, Int>>({ it.first }, { it.second }))
-        .forEach { (key, text) ->
-        if (text.isNotBlank()) {
-            val rowKey = key.first.toString()
-            val row = cells.optJSONObject(rowKey) ?: JSONObject().also {
-                cells.put(rowKey, it)
-            }
-            row.put(key.second.toString(), JSONArray().put(text))
-        }
-    }
-    if (cells.length() == 0) return JSONObject()
-    return JSONObject()
-        .put("@answer_type", type)
-        .put("cells", cells)
-}
-
 /**
  * Разбирает `answer/grid`. Координаты строк/столбцов приходят с единицы и
  * могут быть разреженными, поэтому сетка хранит реальные ключи API, а не
@@ -1068,19 +867,19 @@ fun parseGridValues(answer: JSONObject?): Map<Pair<Int, Int>, CdzGridValue> {
 
         val optionIds = linkedSetOf<String>()
         cell.optString("option_id").trim()
-            .takeIf { it.isNotBlank() }
+            .takeIf { it.isNotBlank() && it != "null" }
             ?.let(optionIds::add)
         cell.optJSONArray("option_ids")?.let { ids ->
             for (idIndex in 0 until ids.length()) {
                 ids.optString(idIndex).trim()
-                    .takeIf { it.isNotBlank() }
+                    .takeIf { it.isNotBlank() && it != "null" }
                     ?.let(optionIds::add)
             }
         }
         cell.optJSONArray("ids")?.let { ids ->
             for (idIndex in 0 until ids.length()) {
                 ids.optString(idIndex).trim()
-                    .takeIf { it.isNotBlank() }
+                    .takeIf { it.isNotBlank() && it != "null" }
                     ?.let(optionIds::add)
             }
         }
@@ -1089,49 +888,6 @@ fun parseGridValues(answer: JSONObject?): Map<Pair<Int, Int>, CdzGridValue> {
         result[row to column] = CdzGridValue(optionIds.toList(), manual)
     }
     return result
-}
-
-/** Тело ответа `answer/grid` в формате сервера. */
-fun gridAnswer(
-    type: String,
-    values: Map<Pair<Int, Int>, CdzGridValue>,
-    grid: CdzGrid? = null,
-): JSONObject {
-    val cells = JSONArray()
-    values.toSortedMap(compareBy<Pair<Int, Int>>({ it.first }, { it.second }))
-        .forEach { (key, value) ->
-            if (value.optionIds.isEmpty() && value.manual.isBlank()) return@forEach
-            val cell = grid?.cell(key.first, key.second)
-            val multi = cell?.multiple == true
-            val inputType = cell?.inputType?.takeIf { it.isNotBlank() }
-                ?: when {
-                    multi -> "cell-input/multi-select"
-                    value.optionIds.isNotEmpty() -> "cell-input/single-select"
-                    else -> "cell-input/manual-input"
-                }
-            val out = JSONObject()
-                .put("input_type", inputType)
-                .put("row", key.first)
-                .put("column", key.second)
-
-            if (value.optionIds.isNotEmpty()) {
-                if (multi) {
-                    out.put("option_ids", JSONArray().apply {
-                        value.optionIds.forEach { id -> put(id) }
-                    })
-                } else {
-                    out.put("option_id", value.optionIds.first())
-                }
-            }
-            if (value.manual.isNotBlank()) out.put("answer", value.manual)
-
-            cells.put(out)
-        }
-
-    if (cells.length() == 0) return JSONObject()
-    return JSONObject()
-        .put("@answer_type", type)
-        .put("cells", cells)
 }
 
 private fun findTable(answer: JSONObject): JSONObject? {
@@ -1374,23 +1130,6 @@ fun inlineSelections(answer: JSONObject): Map<String, String> {
     return result
 }
 
-/** Тело ответа `answer/inline/choice/single` в формате сервера. */
-fun inlineAnswer(type: String, selections: List<CdzInlineSelection>): JSONObject {
-    if (selections.isEmpty()) return JSONObject()
-    val positions = JSONArray()
-    selections.forEach { selection ->
-        positions.put(
-            JSONObject()
-                .put("text_id", selection.textId)
-                .put("position_id", selection.positionId)
-                .put("id", selection.optionId)
-        )
-    }
-    return JSONObject()
-        .put("@answer_type", type)
-        .put("text_position_answer", positions)
-}
-
 /** true для типов, где ответ выбирается прямо в тексте задания. */
 fun isInlineChoice(type: String): Boolean =
     type == "answer/inline/choice/single" || isGapMatchText(type)
@@ -1412,17 +1151,6 @@ fun parseMatch(value: JSONObject?): LinkedHashMap<String, String> {
         if (source.isNotBlank() && target.isNotBlank()) result[source] = target
     }
     return result
-}
-
-/** Тело ответа `answer/match` в формате сервера. */
-fun matchAnswer(pairs: Map<String, String>): JSONObject {
-    val match = JSONObject()
-    pairs.forEach { (source, target) ->
-        match.put(source, JSONArray().put(target))
-    }
-    return JSONObject()
-        .put("@answer_type", "answer/match")
-        .put("match", match)
 }
 
 /** id, выбранные в single/multiple. */
@@ -1575,71 +1303,6 @@ fun imageGapSelection(
         .sorted()
 }
 
-/** Порядок вариантов answer/order. */
-fun orderIds(answer: JSONObject, options: List<CdzOption>): MutableList<String> {
-    val saved = answer.optJSONArray("ids_order")
-    val result = mutableListOf<String>()
-    if (saved != null) {
-        for (i in 0 until saved.length()) {
-            val id = saved.optString(i)
-            if (id.isNotBlank() && options.any { it.id == id }) result += id
-        }
-    }
-    options.forEach { option -> if (option.id !in result) result += option.id }
-    return result
-}
-
-
-/** Есть ли в ответе содержательные данные (а не пустая оболочка типа). */
-fun hasAnswer(answer: JSONObject): Boolean {
-    if (answer.length() <= 1) return false
-    answer.optJSONObject("match")?.let { return it.length() > 0 }
-    answer.optJSONArray("ids")?.let { return it.length() > 0 }
-    answer.optJSONArray("ids_order")?.let { return it.length() > 0 }
-    answer.optJSONArray("text_position_answer")?.let { return it.length() > 0 }
-    answer.optJSONArray("position_ids")?.let { return it.length() > 0 }
-    if (textInputAnswers(answer).isNotEmpty()) return true
-    answer.optJSONArray("groups")?.let { groups ->
-        for (i in 0 until groups.length()) {
-            val ids = groups.optJSONObject(i)?.optJSONArray("options_ids")
-            if (ids != null && ids.length() > 0) return true
-        }
-        return false
-    }
-    answer.optJSONArray("cells")?.let { cells ->
-        for (i in 0 until cells.length()) {
-            val cell = cells.optJSONObject(i) ?: continue
-            if (cell.optString("answer").isNotBlank()) return true
-            if (cell.optString("option_id").isNotBlank()) return true
-            cell.optJSONArray("option_ids")?.let { ids ->
-                if (ids.length() > 0) return true
-            }
-            cell.optJSONArray("ids")?.let { ids ->
-                if (ids.length() > 0) return true
-            }
-        }
-        return false
-    }
-    answer.optJSONObject("cells")?.let {
-        return parseTableValues(answer).isNotEmpty()
-    }
-    answer.optJSONArray("string")?.let { values ->
-        for (i in 0 until values.length()) {
-            if (values.optString(i).isNotBlank()) return true
-        }
-        return false
-    }
-    answer.optJSONArray("number")?.let { values ->
-        for (i in 0 until values.length()) {
-            if (values.optString(i).isNotBlank()) return true
-        }
-        return false
-    }
-    return answer.optString("id").isNotBlank() ||
-        answer.optString("string").isNotBlank() ||
-        answer.optString("number").isNotBlank()
-}
-
 /**
  * Есть ли в payload правильный ответ, который можно показать.
  *
@@ -1652,8 +1315,10 @@ fun hasVisibleAnswer(answer: JSONObject?): Boolean {
     answer.optJSONArray("ids")?.let { return it.length() > 0 }
     answer.optJSONObject("match")?.let { return it.length() > 0 }
     answer.optJSONObject("cells")?.let { return parseTableValues(answer).isNotEmpty() }
-    answer.optJSONArray("cells")?.let { return hasAnswer(answer) }
-    answer.optJSONArray("groups")?.let { return hasAnswer(answer) }
+    answer.optJSONArray("cells")?.let { return parseGridValues(answer).isNotEmpty() }
+    answer.optJSONArray("groups")?.let { groups ->
+        return (0 until groups.length()).any { (groups.optJSONObject(it)?.optJSONArray("options_ids")?.length() ?: 0) > 0 }
+    }
     answer.optJSONArray("ids_order")?.let { return it.length() > 0 }
     answer.optJSONArray("text_position_answer")?.let { return it.length() > 0 }
     answer.optJSONArray("position_ids")?.let { return it.length() > 0 }
@@ -1678,7 +1343,7 @@ fun hasVisibleAnswer(answer: JSONObject?): Boolean {
             if (array.optString(index).isNotBlank()) return true
         }
     }
-    if (answer.optString("string").isNotBlank()) return true
-    if (answer.optString("number").isNotBlank()) return true
+    if (!answer.isNull("string") && cellText(answer.opt("string")).isNotBlank()) return true
+    if (!answer.isNull("number") && cellText(answer.opt("number")).isNotBlank()) return true
     return false
 }

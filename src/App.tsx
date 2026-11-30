@@ -41,6 +41,7 @@ import {
 } from './lib/meshCore';
 import { DEFAULT_LIQUID_OPTICS, type LiquidOpticsConfig } from './lib/liquidGlassMath';
 import { t } from './lib/i18n';
+import { restoreHomeworkCompletion } from './lib/homeworkCompletion';
 import {
   SEED_ABSENCES,
   SEED_ACCOUNTS,
@@ -53,7 +54,6 @@ import {
   SEED_TRANSACTIONS,
   type CafeteriaDish,
   type HomeworkItem,
-  type MeshAccount,
 } from './data/meshSeedData';
 
 const STORAGE_KEY = 'meshfoss_desktop_state_v25';
@@ -87,13 +87,12 @@ export default function App() {
     )
   );
 
-  const [accounts, setAccounts] = useState<MeshAccount[]>(SEED_ACCOUNTS);
   const [activeAccountId, setActiveAccountId] = useState<string>(SEED_ACCOUNTS[0].id);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
 
   const [homeworks, setHomeworks] = useState<HomeworkItem[]>(() =>
-    loadSavedState<HomeworkItem[]>('homeworks', SEED_HOMEWORKS)
+    restoreHomeworkCompletion(SEED_HOMEWORKS, loadSavedState('homeworkDone', null), loadSavedState('homeworks', null))
   );
   const [dishes, setDishes] = useState<CafeteriaDish[]>(SEED_MENU);
   const [focusedHomeworkId, setFocusedHomeworkId] = useState<string | null>(null);
@@ -106,8 +105,8 @@ export default function App() {
   );
 
   const activeAccount = useMemo(
-    () => accounts.find((a) => a.id === activeAccountId) ?? accounts[0],
-    [accounts, activeAccountId]
+    () => SEED_ACCOUNTS.find((a) => a.id === activeAccountId) ?? SEED_ACCOUNTS[0],
+    [activeAccountId]
   );
 
   const tr = useMemo(() => t(lang), [lang]);
@@ -139,7 +138,7 @@ export default function App() {
           optics,
           navBottom: navLayout.bottom,
           navMore: navLayout.more,
-          homeworks,
+          homeworkDone: Object.fromEntries(homeworks.filter((hw) => !hw.cdz).map((hw) => [hw.id, hw.done])),
         })
       );
     } catch {
@@ -187,21 +186,7 @@ export default function App() {
   const dockActiveKey = navLayout.bottom.includes(activeTab) ? activeTab : 'more';
 
   const handleToggleHomeworkDone = (id: string) => {
-    setHomeworks((prev) => prev.map((h) => (h.id === id ? { ...h, done: !h.done } : h)));
-  };
-
-  const handleCompleteCdz = (homeworkId: string, scorePercent: number) => {
-    setHomeworks((prev) =>
-      prev.map((h) =>
-        h.id === homeworkId && h.cdz
-          ? {
-              ...h,
-              done: scorePercent >= 50 ? true : h.done,
-              cdz: { ...h.cdz, status: 'completed', scorePercent },
-            }
-          : h
-      )
-    );
+    setHomeworks((prev) => prev.map((h) => (h.id === id && !h.cdz ? { ...h, done: !h.done } : h)));
   };
 
   const handleTogglePreorder = (id: string) => {
@@ -336,7 +321,7 @@ export default function App() {
                   {activeAccount.name}
                 </p>
                 <p className={`truncate text-[11px] ${textMuted}`}>
-                  {activeAccount.isLive ? tr.liveMesh : activeAccount.className}
+                  {tr.demoMode} · {activeAccount.className}
                 </p>
               </div>
             </button>
@@ -349,7 +334,7 @@ export default function App() {
           <header className="mb-6 flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className={`truncate text-xs font-medium ${textMuted}`}>
-                {activeAccount.school} · {activeAccount.className}
+                {tr.demoMode} · {activeAccount.school} · {activeAccount.className}
               </p>
               <h1 className={`mt-0.5 font-display text-2xl font-extrabold tracking-tight sm:text-3xl ${textPrimary}`}>
                 {tabMeta[activeTab].label}
@@ -373,7 +358,7 @@ export default function App() {
                 }`}
               >
                 <UserCircle2 className="h-4 w-4" style={{ color: theme.primary }} aria-hidden="true" />
-                <span>{activeAccount.isLive ? activeAccount.name : tr.signInMesh}</span>
+                <span>{tr.signInMesh}</span>
               </button>
             </LiquidGlassSurface>
           </header>
@@ -421,7 +406,6 @@ export default function App() {
                 homeworks={homeworks}
                 focusedHomeworkId={focusedHomeworkId}
                 onToggleDone={handleToggleHomeworkDone}
-                onCompleteCdz={handleCompleteCdz}
                 designStyle={designStyle}
                 optics={optics}
                 theme={theme}
@@ -569,13 +553,9 @@ export default function App() {
       <AccountsAuthModal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        accounts={accounts}
+        accounts={SEED_ACCOUNTS}
         activeAccountId={activeAccountId}
         onSelectAccount={setActiveAccountId}
-        onAddLiveAccount={(acc) => {
-          setAccounts((prev) => [acc, ...prev]);
-          setActiveAccountId(acc.id);
-        }}
         designStyle={designStyle}
         optics={optics}
         theme={theme}

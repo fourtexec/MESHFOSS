@@ -83,12 +83,12 @@ class PortfolioViewModel(
         }
         loadJob = viewModelScope.launch {
             try {
-                val context = repository.context()
-                val personId = context.personId
-                    ?.takeIf { it.isNotBlank() }
-                    ?: fallbackPersonId?.takeIf { it.isNotBlank() }
+                val accountContext = repository.context()
+                val personId = fallbackPersonId?.takeIf { it.isNotBlank() }
+                    ?: accountContext.personId?.takeIf { it.isNotBlank() }
                     ?: throw MeshCore.MeshError(Words.PortfolioUnavailable.text, "bad-portfolio")
 
+                val context = if (personId == accountContext.personId) accountContext else PortfolioContext(meshId = personId)
                 val loaded = coroutineScope {
                     val widgets = async { attempt { repository.widgets(personId) } }
                     val events = async { attempt { repository.events(personId) } }

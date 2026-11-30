@@ -13,7 +13,10 @@ export interface Translations {
   accounts: string;
   signInMesh: string;
   demoMode: string;
-  liveMesh: string;
+  qrPortalHelp: string;
+  openSchoolPortal: string;
+  cdzNotStarted: string;
+  cdzInProgress: string;
   today: string;
   lessonInProgress: string;
   nextLesson: string;
@@ -33,10 +36,6 @@ export interface Translations {
   pending: string;
   done: string;
   cdzOnly: string;
-  openCdzSolver: string;
-  cdzTimerWarning: string;
-  submitCdz: string;
-  saveProgress: string;
   classRank: string;
   overallClass: string;
   bySubject: string;
@@ -74,6 +73,10 @@ export interface Translations {
 }
 
 const RU: Translations = {
+  qrPortalHelp: 'Для входа откройте МЭШ в браузере и выберите QR-код на странице входа. Дневник в этом окне показывает демонстрационные данные.',
+  openSchoolPortal: 'Открыть school.mos.ru',
+  cdzNotStarted: 'Не начато',
+  cdzInProgress: 'В работе',
   schedule: 'Расписание',
   marks: 'Оценки',
   homeworks: 'Задания',
@@ -86,7 +89,6 @@ const RU: Translations = {
   accounts: 'Аккаунты',
   signInMesh: 'Войти в МЭШ',
   demoMode: 'Демо-профиль МЭШ',
-  liveMesh: 'Подключено к school.mos.ru',
   today: 'Сегодня',
   lessonInProgress: 'Идёт урок',
   nextLesson: 'Следующий урок',
@@ -106,10 +108,6 @@ const RU: Translations = {
   pending: 'К выполнению',
   done: 'Выполнено',
   cdzOnly: 'ЦДЗ',
-  openCdzSolver: 'Решить ЦДЗ',
-  cdzTimerWarning: 'Внимание: в материалах «Облака Знаний» может действовать таймер попытки.',
-  submitCdz: 'Завершить и проверить',
-  saveProgress: 'Сохранить ответы',
   classRank: 'Место в классе',
   overallClass: 'Общий рейтинг',
   bySubject: 'По предмету',
@@ -147,6 +145,10 @@ const RU: Translations = {
 };
 
 const EN: Translations = {
+  qrPortalHelp: 'Open MESH in your browser and choose QR code on the sign-in page. This window displays demo diary data.',
+  openSchoolPortal: 'Open school.mos.ru',
+  cdzNotStarted: 'Not started',
+  cdzInProgress: 'In progress',
   schedule: 'Schedule',
   marks: 'Grades',
   homeworks: 'Homework',
@@ -159,7 +161,6 @@ const EN: Translations = {
   accounts: 'Accounts',
   signInMesh: 'Sign in to MESH',
   demoMode: 'MESH Demo Profile',
-  liveMesh: 'Connected to school.mos.ru',
   today: 'Today',
   lessonInProgress: 'Lesson in progress',
   nextLesson: 'Up next',
@@ -179,10 +180,6 @@ const EN: Translations = {
   pending: 'Pending',
   done: 'Done',
   cdzOnly: 'CDZ',
-  openCdzSolver: 'Solve CDZ',
-  cdzTimerWarning: 'Note: Knowledge Cloud tests may enforce a strict attempt timer.',
-  submitCdz: 'Submit & grade',
-  saveProgress: 'Save answers',
   classRank: 'Class rank',
   overallClass: 'Overall class',
   bySubject: 'By subject',
@@ -221,6 +218,10 @@ const EN: Translations = {
 
 const ES: Translations = {
   ...EN,
+  qrPortalHelp: 'Abra MESH en el navegador y elija el código QR en la página de inicio de sesión. Esta ventana muestra datos de demostración.',
+  openSchoolPortal: 'Abrir school.mos.ru',
+  cdzNotStarted: 'Sin empezar',
+  cdzInProgress: 'En curso',
   schedule: 'Horario',
   marks: 'Notas',
   homeworks: 'Tareas',
@@ -238,6 +239,10 @@ const ES: Translations = {
 
 const FR: Translations = {
   ...EN,
+  qrPortalHelp: 'Ouvrez MESH dans le navigateur et choisissez le code QR sur la page de connexion. Cette fenêtre affiche des données de démonstration.',
+  openSchoolPortal: 'Ouvrir school.mos.ru',
+  cdzNotStarted: 'Non commencé',
+  cdzInProgress: 'En cours',
   schedule: 'Emploi du temps',
   marks: 'Notes',
   homeworks: 'Devoirs',
@@ -255,6 +260,10 @@ const FR: Translations = {
 
 const HU: Translations = {
   ...EN,
+  qrPortalHelp: 'Nyissa meg a MESH portált a böngészőben, és válassza a QR-kódot a bejelentkezési oldalon. Ez az ablak bemutató naplót jelenít meg.',
+  openSchoolPortal: 'A school.mos.ru megnyitása',
+  cdzNotStarted: 'Még nem kezdődött el',
+  cdzInProgress: 'Folyamatban',
   schedule: 'Órarend',
   marks: 'Jegyek',
   homeworks: 'Házi feladat',

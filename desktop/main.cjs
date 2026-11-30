@@ -2,24 +2,16 @@
  * MESHFOSS Desktop — Electron Main Process (Windows / macOS / Linux)
  *
  * Provides native OS window vibrancy (macOS Tahoe under-window vibrancy,
- * Windows 11 Acrylic backdrop, Linux translucent compositor), CORS-free
- * МЭШ (school.mos.ru) HTTP proxy over Node fetch, OS-encrypted token storage
- * via Electron safeStorage, native mos_cookies.json file import, and system tray.
+ * Windows 11 Acrylic backdrop, Linux translucent compositor) and system tray.
  */
 
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
-const fs = require('fs');
 
-const MESH_BASE_URL = 'https://school.mos.ru';
 const DEV_SERVER_URL = process.env.MESHFOSS_DEV_URL || null;
 
 let mainWindow = null;
 let tray = null;
-
-function getSessionFilePath() {
-  return path.join(app.getPath('userData'), 'meshfoss-session.enc');
-}
 
 function createMainWindow() {
   const isMac = process.platform === 'darwin';
@@ -115,82 +107,6 @@ ipcMain.handle('window:control', (_event, action) => {
     else mainWindow.maximize();
   }
   if (action === 'close') mainWindow.close();
-});
-
-ipcMain.handle('mesh:request', async (_event, payload) => {
-  const { endpoint, method = 'GET', token, profileId, cookie, body, includeAuthToken = true } = payload || {};
-  if (!endpoint || typeof endpoint !== 'string' || !endpoint.startsWith('/')) {
-    return { ok: false, status: 400, error: 'Invalid endpoint path' };
-  }
-
-  const headers = {
-    Accept: 'application/json, text/plain, */*',
-    'Accept-Language': 'ru-RU,ru;q=0.9',
-    'Content-Type': 'application/json;charset=UTF-8',
-    'Profile-Type': 'student',
-    'X-Mes-RoleId': '1',
-    'X-Mes-Subsystem': 'familyweb',
-    'User-Agent': `MESHFOSS-Desktop/${app.getVersion()} (${process.platform})`,
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-    if (includeAuthToken) headers['Auth-Token'] = token;
-  }
-  if (profileId) headers['Profile-Id'] = String(profileId);
-  if (cookie) headers.Cookie = String(cookie);
-
-  try {
-    const res = await fetch(`${MESH_BASE_URL}${endpoint}`, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const text = await res.text();
-    let data = null;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = text;
-    }
-    return { ok: res.ok, status: res.status, data };
-  } catch (err) {
-    return { ok: false, status: 0, error: err instanceof Error ? err.message : 'Network error' };
-  }
-});
-
-ipcMain.handle('mesh:pickCookieFile', async () => {
-  const result = await dialog.showOpenDialog({
-    title: 'Выберите файл mos_cookies.json',
-    filters: [{ name: 'JSON Cookies', extensions: ['json', 'txt'] }],
-    properties: ['openFile'],
-  });
-  if (result.canceled || !result.filePaths[0]) return null;
-  return fs.readFileSync(result.filePaths[0], 'utf8');
-});
-
-ipcMain.handle('storage:saveSecure', (_event, jsonString) => {
-  const filePath = getSessionFilePath();
-  if (safeStorage.isEncryptionAvailable()) {
-    const encrypted = safeStorage.encryptString(String(jsonString));
-    fs.writeFileSync(filePath, encrypted);
-    return { encrypted: true };
-  }
-  fs.writeFileSync(filePath, String(jsonString), 'utf8');
-  return { encrypted: false };
-});
-
-ipcMain.handle('storage:loadSecure', () => {
-  const filePath = getSessionFilePath();
-  if (!fs.existsSync(filePath)) return null;
-  const raw = fs.readFileSync(filePath);
-  if (safeStorage.isEncryptionAvailable()) {
-    try {
-      return safeStorage.decryptString(raw);
-    } catch {
-      return raw.toString('utf8');
-    }
-  }
-  return raw.toString('utf8');
 });
 
 app.whenReady().then(() => {

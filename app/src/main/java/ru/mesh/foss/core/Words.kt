@@ -8,6 +8,165 @@ internal enum class Words(
     private val es: String,
     private val fr: String
 ) {
+    ExpressiveCredit("Часть функций перенесена из МЭШ Expressive · ametistik1337",
+        "Includes features adapted from MESH Expressive · ametistik1337",
+        "Egyes funkciók a MESH Expressive alkalmazásból származnak · ametistik1337",
+        "Incluye funciones adaptadas de MESH Expressive · ametistik1337",
+        "Certaines fonctions proviennent de MESH Expressive · ametistik1337"),
+    Dashboard("Обзор дневника", "Diary overview", "Naplóáttekintés", "Resumen del diario", "Aperçu du carnet"),
+    Offline("Офлайн", "Offline", "Offline", "Sin conexión", "Hors ligne"),
+    MarkAlerts("Уведомления об оценках", "Grade notifications", "Értesítések a jegyekről", "Avisos de calificaciones", "Notifications de notes"),
+    NewMarks("Изменения в оценках: %d", "Grade changes: %d", "Jegyváltozások: %d", "Cambios en calificaciones: %d", "Notes modifiées : %d"),
+    AllItems("Все", "All", "Mind", "Todos", "Tout"),
+    UnfinishedTasks("Невыполненные", "Unfinished", "Befejezetlen", "Pendientes", "À faire"),
+    WithDigitalTask("С ЦДЗ", "Digital tasks", "Digitális feladatok", "Tareas digitales", "Devoirs numériques"),
+    HideFinished("Скрыть выполненные", "Hide completed", "Kész feladatok elrejtése", "Ocultar completadas", "Masquer les devoirs terminés"),
+    CurrentTerm("Текущий период", "Current period", "Aktuális időszak", "Período actual", "Période actuelle"),
+    SchoolPeriods("Периоды школы", "School periods", "Iskolai időszakok", "Períodos del centro", "Périodes de l’école"),
+    Semesters("Полугодия", "Semesters", "Félévek", "Semestres", "Semestres"),
+    Quarters("Четверти", "Quarters", "Negyedévek", "Cuartos", "Périodes de neuf semaines"),
+    Trimesters("Триместры", "Trimesters", "Trimeszterek", "Trimestres", "Trimestres"),
+    StudyModules("Модули", "Modules", "Modulok", "Módulos", "Modules"),
+    GradeSimulator("Симулятор оценок", "Grade simulator", "Jegyszimulátor", "Simulador de notas", "Simulateur de notes"),
+    SimulatedGrade("Пробная оценка", "Trial grade", "Próbajegy", "Nota simulada", "Note simulée"),
+    AddSimulatedGrade("Добавить пробную оценку", "Add trial grade", "Próbajegy hozzáadása", "Añadir nota simulada", "Ajouter une note simulée"),
+    UseWeights("Учитывать веса", "Use grade weights", "Súlyozott jegyek", "Usar ponderación", "Pondérer les notes"),
+    DefaultThresholds("Стандартные пороги", "Default thresholds", "Alapértelmezett küszöbök", "Umbrales predeterminados", "Seuils par défaut"),
+    CustomThresholds("Мои пороги", "Custom thresholds", "Egyedi küszöbök", "Mis umbrales", "Seuils personnels"),
+    SchoolThresholds("Пороги школы", "School thresholds", "Iskolai küszöbök", "Umbrales del centro", "Seuils de l’école"),
+    PeriodGrade("Прогноз за период", "Projected period grade", "Időszakos jegy becslése", "Nota prevista del período", "Note prévue pour la période"),
+    GradesToReach("Оценок «%d» до цели: %s", "Grades of %d needed: %s", "Szükséges %d-es jegyek: %s", "Notas de %d necesarias: %s", "Notes de %d nécessaires : %s"),
+    GradesInReserve("Допустимо оценок «%d»: %s", "Grades of %d within target: %s", "Célon belüli %d-esek: %s", "Notas de %d admisibles: %s", "Notes de %d admissibles : %s"),
+    Attested("Аттестация", "Attestation", "Minősítés", "Calificación oficial", "Évaluation officielle"),
+    ToCorrect("К исправлению", "To correct", "Javítandó", "Por corregir", "À corriger"),
+    NoPoints("Нет оценок к исправлению", "No grades to correct", "Nincs javítandó jegy", "No hay notas para corregir", "Aucune note à corriger"),
+    PhotoFromGallery("Из галереи", "From gallery", "Galériából", "Desde la galería", "Depuis la galerie"),
+    PhotoUploadError("Не удалось прикрепить фото. Можно повторить.", "Could not attach the photo. Try again.", "A fénykép csatolása sikertelen. Próbáld újra.", "No se pudo adjuntar la foto. Inténtalo de nuevo.", "Échec de l’envoi. Veuillez réessayer."),
+    PhotoWithCamera("Снять фото", "Take photo", "Fényképezés", "Tomar foto", "Prendre une photo"),
+    GradeGoal("Целевой средний балл", "Target average", "Célátlag", "Media objetivo", "Moyenne visée"),
+    FivesRequired("Нужно пятёрок с весом 1: %d", "Weight-one fives needed: %d", "Szükséges egyes súlyú ötösök: %d", "Cincos de peso uno necesarios: %d", "Nombre de 5 de coefficient 1 requis : %d"),
+    AttachWork("Прикрепить работу", "Attach work", "Munka csatolása", "Adjuntar trabajo", "Joindre un devoir"),
+    WorkAttached("Работа прикреплена", "Work attached", "Munka csatolva", "Trabajo adjuntado", "Devoir joint"),
+    SoftSkills("Гибкие навыки", "Soft skills", "Személyes készségek", "Habilidades personales", "Compétences relationnelles"),
+    SelfAssessment("Самооценка", "Self-assessment", "Önértékelés", "Autoevaluación", "Autoévaluation"),
+    DeleteSurvey("Удалить самооценку?", "Delete self-assessment?", "Törli az önértékelést?", "¿Eliminar autoevaluación?", "Supprimer l’autoévaluation ?"),
+    SchoolServices("Школьные сервисы", "School services", "Iskolai szolgáltatások", "Servicios escolares", "Services scolaires"),
+    EventFeed("Лента событий", "Activity feed", "Eseménylista", "Actividad", "Fil d’activité"),
+    Vacations("Каникулы", "School holidays", "Iskolai szünetek", "Vacaciones", "Vacances scolaires"),
+    MedicalRecords("Справки ЕМИАС", "Medical records", "Orvosi igazolások", "Justificantes médicos", "Certificats médicaux"),
+    SickLeave("По болезни", "Sick leave", "Betegség", "Por enfermedad", "Maladie"),
+    Exemption("Освобождение", "Exemption", "Felmentés", "Exención", "Dispense"),
+    ExamResults("Результаты ГИА", "Exam results", "Vizsgaeredmények", "Resultados de exámenes", "Résultats d’examen"),
+    Clubs("Кружки", "Clubs", "Szakkörök", "Clubes", "Clubs"),
+    LauncherIcon("Значок приложения", "App icon", "Alkalmazásikon", "Icono de aplicación", "Icône de l’application"),
+    IconChangeFailed("Не удалось сменить значок", "Could not change icon", "Nem sikerült ikont váltani", "No se pudo cambiar el icono", "Impossible de changer d’icône"),
+    AppWallpaper("Обои", "Wallpaper", "Háttérkép", "Fondo de pantalla", "Fond d’écran"),
+    PickWallpaper("Выбрать изображение", "Choose image", "Kép kiválasztása", "Elegir imagen", "Choisir une image"),
+    RemoveWallpaper("Убрать обои", "Remove wallpaper", "Háttérkép eltávolítása", "Quitar fondo", "Supprimer le fond"),
+    InvalidWallpaper("Не удалось открыть изображение", "Could not open image", "A kép nem nyitható meg", "No se pudo abrir la imagen", "Impossible d’ouvrir l’image"),
+    WallpaperDim("Затемнение", "Dimming", "Sötétítés", "Oscurecimiento", "Assombrissement"),
+    WallpaperBlur("Размытие", "Blur", "Elmosás", "Desenfoque", "Flou"),
+    CardOpacity("Непрозрачность карточек", "Card opacity", "Kártyák átlátszatlansága", "Opacidad de tarjetas", "Opacité des cartes"),
+    AppTypeface("Шрифт", "Typeface", "Betűtípus", "Tipografía", "Police"),
+    SystemTypeface("Системный", "System", "Rendszer", "Sistema", "Système"),
+    SerifTypeface("С засечками", "Serif", "Talpas", "Con serifa", "Avec empattements"),
+    MonoTypeface("Моноширинный", "Monospace", "Rögzített szélességű", "Monoespaciada", "Chasse fixe"),
+    StartingTab("Стартовый экран", "Start screen", "Kezdőképernyő", "Pantalla inicial", "Écran de démarrage"),
+    SeasonalEffects("Сезонные эффекты", "Seasonal effects", "Szezonális effektek", "Efectos estacionales", "Effets saisonniers"),
+    WeatherNone("Выключены", "Off", "Ki", "Desactivados", "Désactivés"),
+    WeatherHeader("В шапке", "Header", "Fejléc", "Cabecera", "En-tête"),
+    WeatherBackground("На фоне", "Background", "Háttér", "Fondo", "Arrière-plan"),
+    WeatherBlizzard("Метель", "Blizzard", "Hóvihar", "Ventisca", "Blizzard"),
+    WeatherCustom("Свой режим", "Custom", "Egyéni", "Personalizado", "Personnalisé"),
+    WeatherDots("Круги", "Circles", "Körök", "Círculos", "Cercles"),
+    WeatherSnow("Снежинки", "Snowflakes", "Hópelyhek", "Copos", "Flocons"),
+    WeatherRain("Дождь", "Rain", "Eső", "Lluvia", "Pluie"),
+    WeatherFront("Поверх карточек", "Over cards", "Kártyák fölött", "Sobre las tarjetas", "Au-dessus des cartes"),
+    WeatherCount("Число частиц", "Particle count", "Részecskék száma", "Cantidad de partículas", "Nombre de particules"),
+    WeatherSpeed("Скорость", "Speed", "Sebesség", "Velocidad", "Vitesse"),
+    WeatherWind("Ветер", "Wind", "Szél", "Viento", "Vent"),
+    WeatherSize("Размер частиц", "Particle size", "Részecskeméret", "Tamaño de partículas", "Taille des particules"),
+    NotifyNew("Новые оценки", "New grades", "Új jegyek", "Nuevas notas", "Nouvelles notes"),
+    NotifyChanged("Исправления и комментарии", "Changes and comments", "Módosítások és megjegyzések", "Cambios y comentarios", "Modifications et commentaires"),
+    NotifyPoints("Новые точки", "New provisional marks", "Új ideiglenes jegyek", "Nuevas notas provisionales", "Nouvelles notes provisoires"),
+    NotifyExpiry("Срок точек в ближайшие два дня", "Provisional marks due within two days", "Két napon belül lejáró jegyek", "Notas provisionales que vencen en dos días", "Notes provisoires à régler sous deux jours"),
+    NotifyFinal("Итоговые оценки", "Final grades", "Végső jegyek", "Notas finales", "Notes finales"),
+    NotifyBirthday("Дни рождения одноклассников", "Classmates’ birthdays", "Osztálytársak születésnapjai", "Cumpleaños de compañeros", "Anniversaires des camarades"),
+    NotifyQuiet("Тихие часы 22:00–08:00", "Quiet hours 22:00–08:00", "Csendes órák 22:00–08:00", "Horario silencioso 22:00–08:00", "Heures silencieuses 22:00–08:00"),
+    NotifyInterval("Интервал проверки уведомлений", "Notification check interval", "Értesítés-ellenőrzés időköze", "Intervalo de notificaciones", "Intervalle de vérification des notifications"),
+    NotifyTest("Пробное уведомление", "Test notification", "Próbaértesítés", "Notificación de prueba", "Notification de test"),
+    DiaryAlertsCount("События в дневнике: %d", "Diary updates: %d", "Naplóesemények: %d", "Novedades del diario: %d", "Actualités du carnet : %d"),
+    SyncInterval("Автообновление открытого дневника", "Refresh the open diary", "Nyitott napló frissítése", "Actualizar el diario abierto", "Actualiser le carnet ouvert"),
+    MinuteInterval("%d мин", "%d min", "%d perc", "%d min", "%d min"),
+    ReleaseAutoCheck("Проверять версию при запуске", "Check for app updates at launch", "Frissítések keresése indításkor", "Buscar actualizaciones al iniciar", "Vérifier les mises à jour au démarrage"),
+    StarClassmates("Одноклассники", "Classmates", "Osztálytársak", "Compañeros", "Camarades"),
+    StarRating("Рейтинг щедрости", "Generosity ranking", "Ajándékozási rangsor", "Clasificación de generosidad", "Classement de générosité"),
+    StarReceived("Полученные", "Received", "Kapott", "Recibidos", "Reçus"),
+    StarSent("Отправленные", "Sent", "Elküldött", "Enviados", "Envoyés"),
+    StarTasks("Задания за звёзды", "Star tasks", "Csillagfeladatok", "Tareas por estrellas", "Missions étoiles"),
+    StarWon("Выполненные", "Completed", "Teljesített", "Completadas", "Terminées"),
+    StarClaim("Получить звёзды", "Claim stars", "Csillagok átvétele", "Recoger estrellas", "Recevoir les étoiles"),
+    StarDaily("Подарок дня", "Daily gift", "Napi ajándék", "Regalo diario", "Cadeau du jour"),
+    StarCode("Код МЭШ ID", "MESH ID code", "MESH ID kód", "Código MESH ID", "Code MESH ID"),
+    StarRecipient("Получатель", "Recipient", "Címzett", "Destinatario", "Destinataire"),
+    StarSend("Подарить", "Send gift", "Ajándékozás", "Enviar regalo", "Offrir"),
+    StarAnonymous("Анонимно", "Anonymously", "Névtelenül", "Anónimamente", "Anonymement"),
+    StarStudent("Ученик", "Student", "Tanuló", "Estudiante", "Élève"),
+    StarLevel("Уровень", "Level", "Szint", "Nivel", "Niveau"),
+    StarsLabel("Звёзды", "Stars", "Csillagok", "Estrellas", "Étoiles"),
+    StarBirthday("День рождения", "Birthday", "Születésnap", "Cumpleaños", "Anniversaire"),
+    StarSuccess("Готово", "Done", "Kész", "Listo", "Terminé"),
+    StarMyClass("Мой класс", "My class", "Osztályom", "Mi clase", "Ma classe"),
+    StarOtherClass("Классы школы", "School classes", "Iskolai osztályok", "Clases de la escuela", "Classes de l’école"),
+    ClubEnrolled("Мои кружки", "My clubs", "Szakköreim", "Mis clubes", "Mes clubs"),
+    ClubOpen("Открыт набор", "Enrolment open", "Nyitott felvétel", "Inscripción abierta", "Inscriptions ouvertes"),
+    ClubFree("Бесплатно", "Free", "Ingyenes", "Gratis", "Gratuit"),
+    ClubPlaces("Свободные места", "Places available", "Szabad helyek", "Plazas libres", "Places libres"),
+    ClubPerLesson("За занятие", "Per lesson", "Tanóránként", "Por clase", "Par séance"),
+    ClubPerPeriod("За период", "Per term", "Időszakonként", "Por periodo", "Par période"),
+    ClubAgeBoys("Возраст мальчиков", "Age for boys", "Fiúk életkora", "Edad para chicos", "Âge des garçons"),
+    ClubAgeGirls("Возраст девочек", "Age for girls", "Lányok életkora", "Edad para chicas", "Âge des filles"),
+    ClubDuration("Длительность (годы, месяцы, недели, дни)", "Duration (years, months, weeks, days)", "Időtartam (év, hónap, hét, nap)", "Duración (años, meses, semanas, días)", "Durée (années, mois, semaines, jours)"),
+    StarPrevPage("Предыдущая страница", "Previous page", "Előző oldal", "Página anterior", "Page précédente"),
+    StarNextPage("Следующая страница", "Next page", "Következő oldal", "Página siguiente", "Page suivante"),
+    GiftStore("Витрина подарков", "Gift catalogue", "Ajándékok", "Catálogo de regalos", "Catalogue de cadeaux"),
+    TrialExam("Пробный экзамен", "Mock exam", "Próbavizsga", "Simulacro", "Examen blanc"),
+    ExamPoints("Баллы", "Score", "Pontszám", "Puntuación", "Points"),
+    ExamThreshold("Порог", "Pass threshold", "Ponthatár", "Umbral", "Seuil"),
+    ExamVariant("Вариант", "Variant", "Feladatsor", "Variante", "Variante"),
+    ExamVideo("Видеоразбор", "Video explanation", "Videómagyarázat", "Explicación en vídeo", "Explication vidéo"),
+    ExamWorkbook("Рабочая тетрадь", "Workbook", "Munkafüzet", "Cuaderno", "Cahier d’exercices"),
+    ExamSolution("Отработка", "Practice material", "Gyakorlóanyag", "Material de práctica", "Entraînement"),
+    ExamTest("Тест", "Test", "Teszt", "Prueba", "Test"),
+    ExamPrep("Подготовка к ЕГЭ и ОГЭ", "Exam preparation", "Vizsgafelkészülés", "Preparación de exámenes", "Préparation aux examens"),
+    Gradebook("Зачётная книжка", "College gradebook", "Tanulmányi könyv", "Expediente académico", "Livret scolaire"),
+    CourseWork("Курсовые", "Coursework", "Évfolyamdolgozat", "Trabajos de curso", "Travaux de cours"),
+    Practice("Практика", "Internships", "Szakmai gyakorlat", "Prácticas", "Stages"),
+    FinalCertification("ГИА", "Final assessment", "Záróvizsga", "Evaluación final", "Évaluation finale"),
+    Buffet("Буфет", "Cafeteria", "Büfé", "Cafetería", "Cafétéria"),
+    MealHistory("История заказов за 30 дней", "30-day order history", "Rendelések az elmúlt 30 napban", "Pedidos de los últimos 30 días", "Commandes des 30 derniers jours"),
+    CurrentAcademicYear("Текущий учебный год", "Current school year", "Jelenlegi tanév", "Curso actual", "Année scolaire en cours"),
+    QrExpiredLabel("Срок действия QR истёк", "QR code expired", "A QR-kód lejárt", "Código QR caducado", "Code QR expiré"),
+    DocumentSaved("Файл сохранён", "File saved", "Fájl mentve", "Archivo guardado", "Fichier enregistré"),
+    ScheduleCompact("Компактное расписание", "Compact timetable", "Tömör órarend", "Horario compacto", "Emploi du temps compact"),
+    ScheduleHideEmpty("Скрывать дни без занятий", "Hide days without classes", "Üres napok elrejtése", "Ocultar días sin clases", "Masquer les jours sans cours"),
+    ScheduleHideExtra("Скрывать кружки и внеурочку", "Hide clubs and extracurricular classes", "Szakkörök elrejtése", "Ocultar actividades extraescolares", "Masquer les activités extrascolaires"),
+    ExcusedAbsence("Уважительные", "Excused", "Igazolt", "Justificadas", "Justifiées"),
+    UnexcusedAbsence("Без уведомления", "Unexcused", "Igazolatlan", "No justificadas", "Non justifiées"),
+    PlannedAbsence("Запланированные", "Planned", "Tervezett", "Previstas", "Prévues"),
+    ProfilePhoto("Фото профиля", "Profile photo", "Profilkép", "Foto de perfil", "Photo de profil"),
+    DefaultPhoto("Основное фото", "Default photo", "Alapértelmezett kép", "Foto principal", "Photo principale"),
+    UsePhoto("Сделать основным", "Set as default", "Beállítás alapértelmezettként", "Establecer como principal", "Définir par défaut"),
+    UploadPhoto("Загрузить фото", "Upload photo", "Kép feltöltése", "Subir foto", "Importer une photo"),
+    DeletePhoto("Удалить фото", "Delete photo", "Kép törlése", "Eliminar foto", "Supprimer la photo"),
+    PhotoTooLarge("Максимальный размер фото — 10 МБ", "The maximum photo size is 10 MB", "A kép legfeljebb 10 MB lehet", "El tamaño máximo es de 10 MB", "La taille maximale est de 10 Mo"),
+    DiagnosticRank("Рейтинг МЦКО", "Diagnostic rankings", "Diagnosztikai rangsor", "Clasificación diagnóstica", "Classement des évaluations"),
+    RankingRegion("Регион", "Region", "Régió", "Región", "Région"),
+    CollegeHours("ч", "h", "óra", "h", "h"),
+    CreditPassed("Зачтено", "Passed", "Megfelelt", "Aprobado", "Validé"),
+    CreditFailed("Не зачтено", "Not passed", "Nem felelt meg", "No aprobado", "Non validé"),
+    AcademicDebt("Академическая задолженность", "Academic debt", "Tanulmányi elmaradás", "Asignatura pendiente", "Matière à rattraper"),
+    CollegeCard("Студенческий билет", "Student card", "Diákigazolvány", "Carné de estudiante", "Carte étudiante"),
     ScheduleTab("Расписание", "Schedule", "Órarend", "Horario", "Agenda"),
     Email("Эл. почта", "Email", "E-mail", "Correo electrónico", "E-mail"),
     OpaqueToken("Непрозрачный", "Opaque", "Átlátszatlan", "Opaco", "Opaque"),
@@ -1208,54 +1367,12 @@ internal enum class Words(
         "Acceder a MESH",
         "Connexion à MESH"
     ),
-    SignInOnTheMeshWebsite(
-        "Способ 2. Войти через сайт МЭШ",
-        "Sign in on the MESH website",
-        "Bejelentkezés a MESH weboldalán",
-        "Acceder desde la web de MESH",
-        "Connexion sur le site MESH"
-    ),
-    SignInAtSchoolMosRuThisWindow(
-        "Откроется school.mos.ru. После входа приложение перехватит Authorization-токен и само закроет окно.",
-        "Sign in at school.mos.ru. This window closes when the app receives your token.",
-        "Jelentkezzen be a school.mos.ru oldalon. Az ablak bezárul, amikor az alkalmazás megkapja a tokent.",
-        "Accede a school.mos.ru. La ventana se cerrará cuando la aplicación reciba tu token.",
-        "Connectez-vous sur school.mos.ru. La fenêtre se fermera à la réception du jeton."
-    ),
-    OpenSchoolMosRu(
-        "Открыть school.mos.ru",
-        "Open school.mos.ru",
-        "A school.mos.ru megnyitása",
-        "Abrir school.mos.ru",
-        "Ouvrir school.mos.ru"
-    ),
-    EnterATokenManually(
-        "Способ 3. Вставить токен вручную",
-        "Enter a token manually",
-        "Token kézi megadása",
-        "Introducir el token manualmente",
-        "Saisir le jeton manuellement"
-    ),
     Open(
         "Откройте: %s",
         "Open: %s",
         "Megnyitás: %s",
         "Abre: %s",
         "Ouvrez : %s"
-    ),
-    CopyTheTokenFromThePageAndPaste(
-        "Скопируйте токен со страницы и вставьте сюда",
-        "Copy the token from the page and paste it here",
-        "Másolja a tokent az oldalról, és illessze be ide",
-        "Copia el token de la página y pégalo aquí",
-        "Copiez le jeton de la page et collez-le ici"
-    ),
-    SignInWithToken(
-        "Войти с токеном",
-        "Sign in with token",
-        "Bejelentkezés tokennel",
-        "Acceder con token",
-        "Se connecter avec le jeton"
     ),
     Subjects(
         "Предметы",
@@ -1684,34 +1801,6 @@ internal enum class Words(
         "Acceder con enlace QR",
         "Se connecter par lien QR"
     ),
-    ExperimentalSignInMethods(
-        "Нестабильные способы входа",
-        "Unstable sign-in methods",
-        "Instabil belépési módok",
-        "Métodos de acceso inestables",
-        "Méthodes de connexion instables"
-    ),
-    ExperimentalSignInWarning(
-        "Экспериментальные способы. Используйте их, только если вход по QR-ссылке не работает.",
-        "Experimental methods. Use them only if QR-link sign-in does not work.",
-        "Kísérleti módok. Csak akkor használja őket, ha a QR-hivatkozásos belépés nem működik.",
-        "Métodos experimentales. Úsalos solo si el acceso con enlace QR no funciona.",
-        "Méthodes expérimentales. Utilisez-les uniquement si la connexion par lien QR ne fonctionne pas."
-    ),
-    ASavedSessionLetsYouSignInAutomatically(
-        "Приложение войдёт само по сохранённой сессии, если куки от прошлого входа ещё живы. ",
-        "A saved session lets you sign in automatically. ",
-        "Az érvényes mentett munkamenet automatikusan belépteti. ",
-        "Una sesión guardada permite acceder automáticamente. ",
-        "Une session enregistrée permet la connexion automatique. "
-    ),
-    OtherwiseRequestALinkOpenItAndApprove(
-        "Иначе нажмите «Получить ссылку», откройте её и подтвердите вход.",
-        "Otherwise request a link, open it and approve sign-in.",
-        "Egyébként kérjen hivatkozást, nyissa meg, majd hagyja jóvá a belépést.",
-        "Si no, solicita un enlace, ábrelo y confirma el acceso.",
-        "Sinon, demandez un lien, ouvrez-le et confirmez la connexion."
-    ),
     RestoringSession(
         "Восстанавливаем сессию...",
         "Restoring session…",
@@ -1879,13 +1968,6 @@ internal enum class Words(
         "%s. terem",
         "aula %s",
         "salle %s"
-    ),
-    MeshTokenReceived(
-        "Токен МЭШ получен",
-        "MESH token received",
-        "MESH-token megérkezett",
-        "Token de MESH recibido",
-        "Jeton MESH reçu"
     ),
     StudentLabel(
         "Ученик ",
@@ -2111,33 +2193,12 @@ internal enum class Words(
         "%s puntos",
         "%s points"
     ),
-    CdzMark(
-        "Оценка: %s",
-        "Mark: %s",
-        "Jegy: %s",
-        "Nota: %s",
-        "Note : %s"
-    ),
-    CdzAttempts(
-        "Попыток: %d",
-        "Attempts: %d",
-        "Próbálkozások: %d",
-        "Intentos: %d",
-        "Tentatives : %d"
-    ),
     CdzResult(
         "Результат",
         "Result",
         "Eredmény",
         "Resultado",
         "Résultat"
-    ),
-    CdzStart(
-        "Открыть",
-        "Open",
-        "Megnyitás",
-        "Abrir",
-        "Ouvrir"
     ),
     CdzStatusLoading(
         "Проверяем выполнение…",
@@ -2160,34 +2221,6 @@ internal enum class Words(
         "Tareas digitales: %1\$d de %2\$d completadas",
         "Devoirs numériques : %1\$d sur %2\$d effectués"
     ),
-    CdzTimerTitle(
-        "Начать работу?",
-        "Start the work?",
-        "Elkezdi a feladatot?",
-        "¿Empezar la tarea?",
-        "Commencer le travail ?"
-    ),
-    CdzTimerWarning(
-        "Материал «Облака Знаний» запускает таймер сразу после открытия. Ссылка одноразовая: чтобы вернуться к работе, откройте её снова из приложения.",
-        "This Oblako Znaniy material starts its timer as soon as it opens. The link is single-use: to return to the work, open it again from the app.",
-        "Az Oblako Znaniy tananyaga megnyitáskor azonnal elindítja az időzítőt. A link egyszer használatos: a folytatáshoz nyissa meg újra az alkalmazásból.",
-        "Este material de Oblako Znaniy inicia su temporizador nada más abrirse. El enlace es de un solo uso: para volver al trabajo, ábrelo de nuevo desde la aplicación.",
-        "Ce contenu d’Oblako Znaniy lance son minuteur dès l’ouverture. Le lien est à usage unique : pour revenir au travail, ouvrez-le à nouveau depuis l’application."
-    ),
-    CdzBegin(
-        "Начать",
-        "Begin",
-        "Kezdés",
-        "Comenzar",
-        "Démarrer"
-    ),
-    CdzWindowTitle(
-        "ЦДЗ",
-        "Digital homework",
-        "Digitális házi",
-        "Tareas digitales",
-        "Devoirs numériques"
-    ),
     CdzOpenInBrowser(
         "Браузер",
         "Browser",
@@ -2208,27 +2241,6 @@ internal enum class Words(
         "Megnézés",
         "Ver",
         "Regarder"
-    ),
-    CdzOpenInApp(
-        "Нативное решение ЦДЗ",
-        "Native digital homework",
-        "Natív digitális házi",
-        "Resolución nativa de tareas digitales",
-        "Résolution native des devoirs numériques"
-    ),
-    CdzOpenInAppHint(
-        "Решать ЦДЗ в приложении: сохранение вручную и предупреждение перед завершением. Включено по умолчанию; можно открывать в веб-странице.",
-        "Solve digital homework in the app with manual saving and a completion warning. On by default; you can switch to the web page.",
-        "Digitális házi megoldása az appban kézi mentéssel és figyelmeztetéssel. Alapértelmezés szerint be van kapcsolva; átválthat a weboldalra.",
-        "Resolver tareas digitales en la app con guardado manual y aviso antes de terminar. Activado por defecto; puede cambiar a la página web.",
-        "Résoudre les devoirs numériques dans l’app avec enregistrement manuel et avertissement. Activé par défaut ; vous pouvez passer à la page Web."
-    ),
-    CdzReusedLink(
-        "Ссылка запуска одноразовая — получаем новую…",
-        "The launch link is single-use — getting a new one…",
-        "Az indítólink egyszer használatos — új lekérése…",
-        "El enlace de inicio es de un solo uso — obteniendo uno nuevo…",
-        "Le lien de lancement est à usage unique — obtention d’un nouveau…"
     ),
     DurationHours(
         "%d ч",
@@ -2272,20 +2284,6 @@ internal enum class Words(
         "Perfil vacío",
         "Profil vide"
     ),
-    MeshTokenRenewedAutomatically(
-        "Токен МЭШ обновлён автоматически",
-        "MESH token renewed automatically",
-        "A MESH-token automatikusan megújult",
-        "Token de MESH renovado automáticamente",
-        "Jeton MESH renouvelé automatiquement"
-    ),
-    LocalDemoToken(
-        "Демо-токен локального сервера",
-        "Local demo token",
-        "Helyi demótoken",
-        "Token de demostración local",
-        "Jeton de démonstration local"
-    ),
     DemoModeLocalData(
         "демо-режим (локальные данные)",
         "Demo mode (local data)",
@@ -2293,33 +2291,12 @@ internal enum class Words(
         "Modo de demostración (datos locales)",
         "Mode démo (données locales)"
     ),
-    NoNewTokenSignInAgain(
-        "МЭШ не выдал новый токен — войдите заново",
-        "No new token. Sign in again.",
-        "Nem érkezett új token. Jelentkezzen be újra.",
-        "No se recibió otro token. Vuelve a acceder.",
-        "Aucun nouveau jeton. Reconnectez-vous."
-    ),
     StudentNotFound(
         "Ученик не найден",
         "Student not found",
         "Tanuló nem található",
         "Alumno no encontrado",
         "Élève introuvable"
-    ),
-    BackgroundTokenRenewalFailed(
-        "Не удалось обновить токен в фоне: %s",
-        "Background token renewal failed: %s",
-        "Háttérbeli tokenfrissítési hiba: %s",
-        "Error al renovar el token en segundo plano: %s",
-        "Échec du renouvellement en arrière-plan : %s"
-    ),
-    MeshSignInRequired(
-        "Требуется вход в МЭШ",
-        "MESH sign-in required",
-        "MESH-bejelentkezés szükséges",
-        "Se requiere acceso a MESH",
-        "Connexion à MESH requise"
     ),
     NoStudentSelected(
         "Не выбран ученик",
@@ -2671,145 +2648,12 @@ internal enum class Words(
         "Y %d más",
         "Et %d de plus"
     ),
-    SignInWithCookiesJson(
-        "Войти по cookie JSON",
-        "Sign in with cookie JSON",
-        "Bejelentkezés cookie JSON-nal",
-        "Iniciar sesión con JSON de cookies",
-        "Se connecter avec un JSON de cookies"
-    ),
-    CookiesJsonHint(
-        "Выберите файл (например mos_cookies.json) или вставьте его содержимое. Куки останутся только на этом устройстве.",
-        "Pick a file (for example mos_cookies.json) or paste its contents. Cookies stay on this device only.",
-        "Válasszon fájlt (pl. mos_cookies.json), vagy illessze be a tartalmát. A cookie-k csak ezen az eszközön maradnak.",
-        "Seleccione un archivo (por ejemplo mos_cookies.json) o pegue su contenido. Las cookies se quedan solo en este dispositivo.",
-        "Choisissez un fichier (par exemple mos_cookies.json) ou collez son contenu. Les cookies restent sur cet appareil."
-    ),
-    PasteCookiesJson(
-        "Вставить JSON",
-        "Paste JSON",
-        "JSON beillesztése",
-        "Pegar JSON",
-        "Coller le JSON"
-    ),
-    PickCookiesFile(
-        "Выбрать файл",
-        "Pick file",
-        "Fájl kiválasztása",
-        "Elegir archivo",
-        "Choisir un fichier"
-    ),
-    CookiesInvalid(
-        "Не удалось прочитать cookie JSON. Нужны поля name и value.",
-        "Could not read cookie JSON. Fields name and value are required.",
-        "Nem sikerült beolvasni a cookie JSON-t. A name és value mezők szükségesek.",
-        "No se pudo leer el JSON de cookies. Se requieren los campos name y value.",
-        "Impossible de lire le JSON de cookies. Les champs name et value sont requis."
-    ),
-    CookiesSignInFailed(
-        "Не удалось войти по кукам. Проверьте, что они ещё действуют.",
-        "Could not sign in with these cookies. Check that they are still valid.",
-        "Nem sikerült bejelentkezni a cookie-kkal. Ellenőrizze, hogy érvényesek-e még.",
-        "No se pudo iniciar sesión con las cookies. Compruebe que sigan siendo válidas.",
-        "Impossible de se connecter avec ces cookies. Vérifiez qu’ils sont encore valides."
-    ),
     CdzAttemptLoading(
         "Проверяем попытки на сервере…",
         "Checking attempts on the server…",
         "Próbálkozások ellenőrzése…",
         "Comprobando intentos…",
         "Vérification des tentatives…"
-    ),
-    CdzAttemptHint(
-        "Выберите, что делать: продолжить начатую попытку или начать новую. История — только завершённые попытки.",
-        "Choose: continue an existing attempt or start a new one. History shows completed attempts only.",
-        "Válasszon: folytat egy megkezdett próbálkozást, vagy újat indít. A történet csak a befejezetteket mutatja.",
-        "Elija: continuar un intento iniciado o iniciar uno nuevo. El historial muestra solo los completados.",
-        "Choisissez : continuer une tentative commencée ou en démarrer une nouvelle. L’historique ne montre que les tentatives terminées."
-    ),
-    CdzAttemptStatus(
-        "Начато попыток: %1\$d · текущая: %2\$s",
-        "Attempts started: %1\$d · current: %2\$s",
-        "Indított próbálkozások: %1\$d · jelenlegi: %2\$s",
-        "Intentos iniciados: %1\$d · actual: %2\$s",
-        "Tentatives démarrées : %1\$d · actuelle : %2\$s"
-    ),
-    CdzAttemptTitle(
-        "Попытка ЦДЗ",
-        "Digital homework attempt",
-        "Digitális házi próbálkozás",
-        "Intento de tarea digital",
-        "Tentative de devoir numérique"
-    ),
-    CdzStartAttempt(
-        "Начать попытку",
-        "Start attempt",
-        "Próbálkozás indítása",
-        "Iniciar intento",
-        "Démarrer la tentative"
-    ),
-    CdzStartNewAttempt(
-        "Начать новую попытку",
-        "Start a new attempt",
-        "Új próbálkozás indítása",
-        "Iniciar un nuevo intento",
-        "Démarrer une nouvelle tentative"
-    ),
-    CdzContinueAttempt(
-        "Продолжить попытку %1\$s",
-        "Continue attempt %1\$s",
-        "Próbálkozás folytatása: %1\$s",
-        "Continuar intento %1\$s",
-        "Continuer la tentative %1\$s"
-    ),
-    CdzAttemptHistory(
-        "История попыток",
-        "Attempt history",
-        "Próbálkozások története",
-        "Historial de intentos",
-        "Historique des tentatives"
-    ),
-    CdzStartAnyway(
-        "Начать",
-        "Start",
-        "Indítás",
-        "Iniciar",
-        "Démarrer"
-    ),
-    CdzFirstAttemptWarning(
-        "Сервер ещё не видел ни одной попытки. Начать первую?",
-        "No attempts yet. Start the first one?",
-        "Még nincs próbálkozás. Indítani az elsőt?",
-        "Aún no hay intentos. ¿Iniciar el primero?",
-        "Aucune tentative. Démarrer la première ?"
-    ),
-    CdzNewAttemptWarning(
-        "Уже начато попыток: %1\$d. Новая попытка не отменит предыдущие. Продолжить существующую — безопаснее.",
-        "There are already %1\$d attempts. A new one will not cancel the previous ones. Continuing an existing attempt is safer.",
-        "Már %1\$d próbálkozás van. Az új nem szünteti meg az előzőket. A meglévő folytatása biztonságosabb.",
-        "Ya hay %1\$d intentos. Uno nuevo no cancela los anteriores. Continuar uno existente es más seguro.",
-        "Il existe déjà %1\$d tentatives. Une nouvelle n’annule pas les précédentes. Continuer une tentative existante est plus sûr."
-    ),
-    CdzNoAttempts(
-        "Завершённых попыток пока нет",
-        "No completed attempts yet",
-        "Még nincs befejezett próbálkozás",
-        "Aún no hay intentos completados",
-        "Aucune tentative terminée"
-    ),
-    CdzAttemptRow(
-        "№%1\$s · %2\$s · %3\$s/%4\$s",
-        "#%1\$s · %2\$s · %3\$s/%4\$s",
-        "#%1\$s · %2\$s · %3\$s/%4\$s",
-        "№%1\$s · %2\$s · %3\$s/%4\$s",
-        "n°%1\$s · %2\$s · %3\$s/%4\$s"
-    ),
-    CdzNativeTitle(
-        "ЦДЗ — нативное решение",
-        "Digital homework — native solver",
-        "Digitális házi — natív megoldás",
-        "Tarea digital — resolución nativa",
-        "Devoir numérique — résolution native"
     ),
     CdzNativeError(
         "Не удалось открыть ЦДЗ нативно. Откройте его в браузере.",
@@ -2818,82 +2662,12 @@ internal enum class Words(
         "No se pudo abrir la tarea digital de forma nativa. Ábrala en el navegador.",
         "Impossible d’ouvrir le devoir numérique nativement. Ouvrez-le dans le navigateur."
     ),
-    CdzFinishTitle(
-        "Завершить попытку?",
-        "Finish the attempt?",
-        "Befejezni a próbálkozást?",
-        "¿Finalizar el intento?",
-        "Terminer la tentative ?"
-    ),
-    CdzFinishConfirm(
-        "Сохранено на сервере %1\$d из %2\$d заданий.",
-        "Saved on the server: %1\$d of %2\$d tasks.",
-        "A szerveren mentve: %1\$d / %2\$d feladat.",
-        "Guardado en el servidor: %1\$d de %2\$d tareas.",
-        "Enregistré sur le serveur : %1\$d tâches sur %2\$d."
-    ),
-    CdzFinishWarning(
-        "Решено только %1\$d из %2\$d заданий.",
-        "Only %1\$d of %2\$d tasks are solved.",
-        "Csak %1\$d / %2\$d feladat van megoldva.",
-        "Solo %1\$d de %2\$d tareas están resueltas.",
-        "Seules %1\$d tâches sur %2\$d sont résolues."
-    ),
-    CdzFinishUnsaved(
-        "Есть ответы, которые вы не сохраняли. После завершения попытку нельзя продолжить.",
-        "There are answers you did not save. The attempt cannot be continued after finishing.",
-        "Vannak nem mentett válaszok. A próbálkozás nem folytatható a befejezés után.",
-        "Hay respuestas sin guardar. El intento no se puede continuar después de finalizar.",
-        "Des réponses ne sont pas enregistrées. La tentative ne pourra pas être reprise."
-    ),
-    CdzFinishAnyway(
-        "Всё равно завершить",
-        "Finish anyway",
-        "Mégis befejezni",
-        "Finalizar de todos modos",
-        "Terminer quand même"
-    ),
-    CdzLeaveTitle(
-        "Уйти, не сохранив?",
-        "Leave without saving?",
-        "Kilépés mentés nélkül?",
-        "¿Salir sin guardar?",
-        "Quitter sans enregistrer ?"
-    ),
-    CdzLeaveMessage(
-        "Несохранённые ответы останутся только в этом приложении (без отправки на сервер).",
-        "Unsaved answers will stay only in this app (not sent to the server).",
-        "A nem mentett válaszok csak ebben az alkalmazásban maradnak (nem kerülnek a szerverre).",
-        "Las respuestas sin guardar se quedarán solo en la app (no se envían al servidor).",
-        "Les réponses non enregistrées resteront dans l’app (non envoyées au serveur)."
-    ),
-    CdzLeaveAnyway(
-        "Уйти",
-        "Leave",
-        "Kilépés",
-        "Salir",
-        "Quitter"
-    ),
-    CdzResultTitle(
-        "Попытка завершена",
-        "Attempt finished",
-        "Próbálkozás befejezve",
-        "Intento finalizado",
-        "Tentative terminée"
-    ),
     CdzResultDone(
         "Ответы отправлены. Результат появится в дневнике.",
         "Answers submitted. The result will appear in the diary.",
         "A válaszok elküldve. Az eredmény a naplóban jelenik meg.",
         "Respuestas enviadas. El resultado aparecerá en el diario.",
         "Réponses envoyées. Le résultat apparaîtra dans le carnet."
-    ),
-    CdzResultScore(
-        "Баллы: %1\$d из %2\$d",
-        "Score: %1\$d of %2\$d",
-        "Pontszám: %1\$d / %2\$d",
-        "Puntuación: %1\$d de %2\$d",
-        "Score : %1\$d sur %2\$d"
     ),
     CdzAttemptNumber(
         "Попытка №%1\$d",
@@ -2937,27 +2711,6 @@ internal enum class Words(
         "Sin respuesta",
         "Sans réponse"
     ),
-    CdzAnswerEmpty(
-        "Выберите ответ или введите текст",
-        "Choose an answer or enter text",
-        "Válasszon választ vagy írjon szöveget",
-        "Elija una respuesta o escriba texto",
-        "Choisissez une réponse ou saisissez du texte"
-    ),
-    CdzSaved(
-        "Ответ сохранён на сервере",
-        "Answer saved on the server",
-        "A válasz mentve a szerveren",
-        "Respuesta guardada en el servidor",
-        "Réponse enregistrée sur le serveur"
-    ),
-    CdzPrefilled(
-        "Ответы из прошлой попытки подставлены. Проверьте и сохраните.",
-        "Answers from the previous attempt are filled in. Check and save them.",
-        "Az előző próbálkozás válaszai be vannak illesztve. Ellenőrizze és mentse el.",
-        "Se han rellenado las respuestas del intento anterior. Compruébalas y guárdalas.",
-        "Les réponses de la tentative précédente sont préremplies. Vérifiez-les et enregistrez-les."
-    ),
     Option(
         "Вариант",
         "Option",
@@ -2972,34 +2725,6 @@ internal enum class Words(
         "Su respuesta",
         "Votre réponse"
     ),
-    CdzNativeSave(
-        "Сохранить",
-        "Save",
-        "Mentés",
-        "Guardar",
-        "Enregistrer"
-    ),
-    CdzNativeFinish(
-        "Завершить",
-        "Finish",
-        "Befejezés",
-        "Finalizar",
-        "Terminer"
-    ),
-    CdzPreviousTask(
-        "Предыдущее задание",
-        "Previous task",
-        "Előző feladat",
-        "Tarea anterior",
-        "Tâche précédente"
-    ),
-    CdzNextTask(
-        "Следующее задание",
-        "Next task",
-        "Következő feladat",
-        "Tarea siguiente",
-        "Tâche suivante"
-    ),
     Undo(
         "Отменить",
         "Undo",
@@ -3013,48 +2738,6 @@ internal enum class Words(
         "Törlés",
         "Borrar",
         "Effacer"
-    ),
-    CdzTaskOf(
-        "Задание %1\$d из %2\$d",
-        "Task %1\$d of %2\$d",
-        "%1\$d. feladat / %2\$d",
-        "Tarea %1\$d de %2\$d",
-        "Tâche %1\$d sur %2\$d"
-    ),
-    CdzSavedCount(
-        "Сохранено %1\$d из %2\$d",
-        "Saved %1\$d of %2\$d",
-        "Mentve: %1\$d / %2\$d",
-        "Guardadas %1\$d de %2\$d",
-        "Enregistré : %1\$d sur %2\$d"
-    ),
-    CdzUnsavedShort(
-        "Есть несохранённые ответы",
-        "Some answers are not saved",
-        "Vannak nem mentett válaszok",
-        "Hay respuestas sin guardar",
-        "Des réponses ne sont pas enregistrées"
-    ),
-    CdzAnswerLabel(
-        "Ответ",
-        "Answer",
-        "Válasz",
-        "Respuesta",
-        "Réponse"
-    ),
-    CdzMatchLinked(
-        "Связано %1\$d из %2\$d",
-        "Matched %1\$d of %2\$d",
-        "Összekapcsolva: %1\$d / %2\$d",
-        "Emparejados %1\$d de %2\$d",
-        "Associés : %1\$d sur %2\$d"
-    ),
-    CdzMatchHint(
-        "Нажмите на два элемента или протяните линию от карточки к карточке. Внутри одной колонки связать нельзя.",
-        "Tap two items or drag a line from card to card. Items in the same column cannot be linked.",
-        "Koppintson két elemre, vagy húzzon vonalat a kártyák között. Azonos oszlop elemei nem kapcsolhatók össze.",
-        "Toque dos elementos o arrastre una línea entre tarjetas. No se pueden unir elementos de la misma columna.",
-        "Touchez deux éléments ou faites glisser une ligne entre les cartes. Les éléments d’une même colonne ne peuvent pas être liés."
     ),
     CdzRemoveLink(
         "Удалить связь",
@@ -3077,13 +2760,6 @@ internal enum class Words(
         "Grupo %1\$d",
         "Groupe %1\$d"
     ),
-    CdzCell(
-        "Ячейка %1\$d",
-        "Cell %1\$d",
-        "%1\$d. cella",
-        "Celda %1\$d",
-        "Cellule %1\$d"
-    ),
     CdzUnsupportedType(
         "Тип «%1\$s» пока не поддерживается полностью. Можно ввести ответ текстом.",
         "The “%1\$s” type is not fully supported yet. You can enter the answer as text.",
@@ -3097,13 +2773,6 @@ internal enum class Words(
         "Válasszon",
         "Elija",
         "Choisir"
-    ),
-    CdzImage(
-        "Изображение",
-        "Image",
-        "Kép",
-        "Imagen",
-        "Image"
     ),
     CdzSelectedPositions(
         "Выбранные позиции: %1\$s",

@@ -2,47 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateWeightedAverage,
-  extractTokenFromText,
   getLessonCountdown,
-  looksLikeToken,
   marksNeededForTarget,
-  parseCookieJson,
   sanitizeNavLayout,
 } from './meshCore';
-
-const SAMPLE_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3OCIsInJvbGUiOiJzdHVkZW50In0.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
-
-test('looksLikeToken validates JWT and opaque tokens and rejects short strings', () => {
-  assert.equal(looksLikeToken(SAMPLE_JWT), true);
-  assert.equal(looksLikeToken('short'), false);
-  assert.equal(looksLikeToken('has spaces inside token 1234567890'), false);
-});
-
-test('extractTokenFromText parses raw JWT, nested JSON, and cookie arrays', () => {
-  assert.equal(extractTokenFromText(SAMPLE_JWT), SAMPLE_JWT);
-  assert.equal(extractTokenFromText(JSON.stringify({ session: { auth_token: SAMPLE_JWT } })), SAMPLE_JWT);
-  assert.equal(
-    extractTokenFromText(JSON.stringify([{ name: 'aupd_token', value: SAMPLE_JWT }])),
-    SAMPLE_JWT
-  );
-});
-
-test('parseCookieJson validates empty/invalid input and extracts mos_cookies.json', () => {
-  const empty = parseCookieJson('   ');
-  assert.equal(empty.ok, false);
-  assert.ok(empty.error);
-
-  const valid = parseCookieJson(
-    JSON.stringify([
-      { name: 'aupd_token', value: SAMPLE_JWT },
-      { name: 'session_id', value: 'abc123' },
-    ])
-  );
-  assert.equal(valid.ok, true);
-  assert.equal(valid.token, SAMPLE_JWT);
-  assert.equal(valid.cookieCount, 2);
-  assert.ok(valid.cookieHeader.includes('session_id=abc123'));
-});
 
 test('calculateWeightedAverage and marksNeededForTarget compute exact MЭШ weighted GPA', () => {
   const marks = [

@@ -2,11 +2,14 @@
 
 package ru.mesh.foss.feature.marks
 
+import ru.mesh.foss.feature.settings.LocalDiaryRefresh
 import ru.mesh.foss.core.*
 import ru.mesh.foss.data.*
 import ru.mesh.foss.ui.*
 import ru.mesh.foss.R
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +69,7 @@ fun MarksScreen(
     studentId: String?,
     personId: String? = null,
     subjectId: String? = null,
+    gradeLevel: Int? = null,
     onOpenSubject: (String, String) -> Unit = { _, _ -> }
 ) {
     var mode by remember { mutableStateOf("date") }
@@ -80,6 +84,31 @@ fun MarksScreen(
     var loadingOlder by remember { mutableStateOf(false) }
     var noMoreOlder by remember { mutableStateOf(false) }
     var subjects by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    val prefs = store.diary
+    var weighted by remember(store) { mutableStateOf(prefs.weighted) }
+    fun chooseWeight(value: Boolean) { weighted = value; prefs.weighted = value }
+    var termMode by remember(store) { mutableStateOf(prefs.terms) }
+    var selection by remember(store) { mutableStateOf(prefs.selectedPeriod) }
+    var schoolTerms by remember(client, studentId) { mutableStateOf<List<DiaryPeriod>>(emptyList()) }
+    LaunchedEffect(client, studentId) {
+        if (!studentId.isNullOrBlank()) try {
+            schoolTerms = withContext(Dispatchers.IO) { client.getSchoolTerms(studentId) }
+                .filter { it.vacation != true }.mapNotNull { term ->
+                    if (term.name.isNullOrBlank() || term.begin.isNullOrBlank() || term.end.isNullOrBlank()) null
+                    else DiaryPeriod(term.name, MeshCore.toIso(term.begin), MeshCore.toIso(term.end))
+                }
+        } catch (cancel: CancellationException) { throw cancel }
+          catch (_: Exception) { schoolTerms = emptyList() }
+    }
+    val termOptions = remember(subjects, schoolTerms, termMode, gradeLevel, UiLanguage.code) {
+        val periods = subjects.flatMap { subject ->
+            subject.periods().map { DiaryPeriod(it.optString("title"), it.optString("start").takeIf(String::isNotBlank)?.let(MeshCore::toIso).orEmpty(),
+                it.optString("end").takeIf(String::isNotBlank)?.let(MeshCore::toIso).orEmpty()) }
+        }
+        termMode.periods(periods, schoolTerms, MeshCore.today(), gradeLevel)
+    }
+    val activeTerm = if (mode == "date" && subjectId == null && selection == null) null
+        else selectedDiaryPeriod(termOptions, selection, MeshCore.today())
     var retryKey by remember { mutableStateOf(0) }
     var selectedMarkId by remember { mutableStateOf<String?>(null) }
 
@@ -128,7 +157,7 @@ fun MarksScreen(
         }
     }
 
-    LaunchedEffect(studentId, mode, subjectId, retryKey) {
+    LaunchedEffect(studentId, mode, subjectId, retryKey, LocalDiaryRefresh.current) {
         if (studentId.isNullOrBlank()) {
             loading = false
             refreshing = false
@@ -139,19 +168,20 @@ fun MarksScreen(
         loading = true
         error = null
         try {
-            if (subjectId != null || mode == "subject") {
+            if (subjectId != null || mode == "subject" || mode == "points") {
                 subjects = withContext(Dispatchers.IO) {
                     client.getSubjectMarksDetailed(studentId).toObjectList()
                 }
             } else {
-                val recentFrom = MeshCore.addDays(MeshCore.today(), -30)
+                val recentFrom = activeTerm?.from ?: MeshCore.addDays(MeshCore.today(), -30)
+                val recentTo = activeTerm?.to ?: MeshCore.today()
                 marks = withContext(Dispatchers.IO) {
-                    client.getMarks(studentId, recentFrom, MeshCore.today())
+                    client.getMarks(studentId, recentFrom, recentTo)
                 }.sortedByDescending { it.optString("date") }
                 loadedFrom = recentFrom
-                loadedTo = MeshCore.today()
+                loadedTo = recentTo
                 loadingOlder = false
-                noMoreOlder = false
+                noMoreOlder = activeTerm != null
             }
         } catch (e: CancellationException) {
             throw e
@@ -184,7 +214,7 @@ fun MarksScreen(
     }
 
     // Итоговые оценки перезагружаем при смене года или свайпе.
-    LaunchedEffect(studentId, effectivePersonId, selectedYearId, retryKey, mode) {
+    LaunchedEffect(studentId, effectivePersonId, selectedYearId, retryKey, mode, LocalDiaryRefresh.current) {
         if (mode != "final") return@LaunchedEffect
         val yearId = selectedYearId
         if (studentId.isNullOrBlank() || effectivePersonId.isNullOrBlank() || yearId.isNullOrBlank()) {
@@ -223,6 +253,7 @@ fun MarksScreen(
                     options = listOf(
                         "date" to Words.ByDate.text,
                         "subject" to Words.BySubject.text,
+                        "points" to Words.ToCorrect.text,
                         "final" to Words.FinalGrades.text
                     ),
                     selected = mode,
@@ -290,6 +321,30 @@ fun MarksScreen(
                         buttonGroupContent = {
                             val interactionSource = remember { MutableInteractionSource() }
                             ToggleButton(
+                                checked = mode == "points",
+                                onCheckedChange = { mode = "points" },
+                                interactionSource = interactionSource,
+                                modifier = Modifier
+                                    .animateWidth(interactionSource)
+                                    .weight(1f)
+                            ) {
+                                StableGroupLabel(Words.ToCorrect.text)
+                            }
+                        },
+                        menuContent = { state ->
+                            DropdownMenuItem(
+                                text = { Text(Words.ToCorrect.text) },
+                                onClick = {
+                                    mode = "points"
+                                    state.dismiss()
+                                }
+                            )
+                        }
+                    )
+                    customItem(
+                        buttonGroupContent = {
+                            val interactionSource = remember { MutableInteractionSource() }
+                            ToggleButton(
                                 checked = mode == "final",
                                 onCheckedChange = { mode = "final" },
                                 interactionSource = interactionSource,
@@ -315,6 +370,31 @@ fun MarksScreen(
             Spacer(Modifier.height(4.dp))
         }
 
+        if (subjectId != null || mode != "final") {
+            var choosingKind by remember { mutableStateOf(false) }
+            var choosingTerm by remember { mutableStateOf(false) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                GlassFilterChip(weighted, { chooseWeight(!weighted) }, { Text(Words.UseWeights.text) })
+                Box {
+                    TextButton({ choosingKind = true }) { Text(termMode.label.text) }
+                    DropdownMenu(choosingKind, { choosingKind = false }) {
+                        DiaryTermMode.entries.forEach { kind ->
+                            DropdownMenuItem({ Text(kind.label.text) }, { termMode = kind; prefs.terms = kind; selection = "current"; prefs.selectedPeriod = selection; choosingKind = false })
+                        }
+                    }
+                }
+                Box {
+                    TextButton({ choosingTerm = true }) { Text(activeTerm?.title ?: Words.AllItems.text) }
+                    DropdownMenu(choosingTerm, { choosingTerm = false }) {
+                        DropdownMenuItem({ Text(Words.CurrentTerm.text) }, { selection = "current"; prefs.selectedPeriod = selection; choosingTerm = false })
+                        DropdownMenuItem({ Text(Words.AllItems.text) }, { selection = "all"; prefs.selectedPeriod = "all"; choosingTerm = false })
+                        termOptions.forEach { term ->
+                            DropdownMenuItem({ Text(term.title) }, { selection = term.key; prefs.selectedPeriod = term.key; choosingTerm = false })
+                        }
+                    }
+                }
+            }
+        }
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -355,7 +435,27 @@ fun MarksScreen(
                 }
                 subjectId != null -> {
                     val subject = subjects.firstOrNull { it.optString("subjectId") == subjectId }
-                    SubjectMarksDetail(subject) { id -> selectedMarkId = id }
+                    SubjectMarksDetail(subject, client, studentId, prefs, activeTerm, weighted, ::chooseWeight) { id -> selectedMarkId = id }
+                }
+                mode == "points" -> {
+                    val today = MeshCore.today()
+                    val pending = subjects.flatMap { subject ->
+                        subject.optJSONArray("marks")?.toObjectList().orEmpty().filter { mark ->
+                            val deadline = mark.optString("pointDeadline")
+                            !mark.optString("markText").endsWith('*') && deadline >= today && deadline != "null" &&
+                                (activeTerm == null || activeTerm.contains(mark.optString("date")))
+                        }.map { subject.optString("subjectName") to it }
+                    }.sortedBy { it.second.optString("pointDeadline") }
+                    if (pending.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(Words.NoPoints.text) }
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)) {
+                            items(pending) { (subject, mark) ->
+                                Text(subject, style = MaterialTheme.typography.labelLarge)
+                                MarkCard(mark, showSubject = false, showDate = true) { selectedMarkId = mark.optString("id") }
+                            }
+                        }
+                    }
                 }
                 mode == "subject" -> {
                     if (subjects.isEmpty()) {
@@ -368,7 +468,7 @@ fun MarksScreen(
                             contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
                         ) {
                             items(subjects) { subject ->
-                                SubjectMarksCard(subject) {
+                                SubjectMarksCard(subject, activeTerm, weighted) {
                                     val id = subject.optString("subjectId")
                                     val name = subject.optString("subjectName")
                                     if (id.isNotBlank()) onOpenSubject(id, name)
@@ -377,7 +477,7 @@ fun MarksScreen(
                         }
                     }
                 }
-                else -> DateMarksList(marks, loadedFrom, loadedTo, Modifier.fillMaxSize(), listState, loadingOlder, noMoreOlder, ::loadOlderMarks) { id -> selectedMarkId = id }
+                else -> DateMarksList(marks, weighted, loadedFrom, loadedTo, Modifier.fillMaxSize(), listState, loadingOlder, noMoreOlder, ::loadOlderMarks) { id -> selectedMarkId = id }
             }
         }
     }
@@ -420,6 +520,7 @@ private fun StableGroupLabel(text: String) {
 @Composable
 private fun DateMarksList(
     marks: List<JSONObject>,
+    weighted: Boolean,
     from: String,
     to: String,
     modifier: Modifier = Modifier,
@@ -458,7 +559,7 @@ private fun DateMarksList(
         }
         if (marks.isNotEmpty()) {
             item {
-                MarksCharts(marks)
+                MarksCharts(marks, weighted)
                 Spacer(Modifier.height(6.dp))
             }
         }
@@ -512,11 +613,11 @@ private fun DateMarksList(
 // ------------------------------------------------------------------ графики --
 
 @Composable
-private fun MarksCharts(marks: List<JSONObject>) {
+private fun MarksCharts(marks: List<JSONObject>, weighted: Boolean) {
     val summary = remember(marks) { MeshCore.summarizeMarks(marks) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GradeDistributionChart(summary)
-        WeeklyTrendChart(marks)
+        WeeklyTrendChart(marks, weighted)
     }
 }
 
@@ -577,8 +678,8 @@ private fun GradeDistributionChart(summary: JSONObject) {
 private data class TrendPoint(val week: String, val average: Double)
 
 @Composable
-private fun WeeklyTrendChart(marks: List<JSONObject>) {
-    val points = remember(marks) { weeklyAverages(marks) }
+private fun WeeklyTrendChart(marks: List<JSONObject>, weighted: Boolean) {
+    val points = remember(marks, weighted) { weeklyAverages(marks, weighted) }
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -658,7 +759,7 @@ private fun WeeklyTrendChart(marks: List<JSONObject>) {
     }
 }
 
-private fun weeklyAverages(marks: List<JSONObject>): List<TrendPoint> {
+private fun weeklyAverages(marks: List<JSONObject>, weighted: Boolean): List<TrendPoint> {
     val grouped = marks.mapNotNull { mark ->
         val date = mark.optString("date")
         val value = mark.nullableDouble("value") ?: return@mapNotNull null
@@ -668,10 +769,10 @@ private fun weeklyAverages(marks: List<JSONObject>): List<TrendPoint> {
         val daysFromMonday = (weekday + 5) % 7
         calendar.add(Calendar.DAY_OF_YEAR, -daysFromMonday)
         val week = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
-        week to value
+        week to SimulatedGrade(value, mark.nullableDouble("weight") ?: 1.0)
     }.groupBy({ it.first }, { it.second })
     return grouped.entries.sortedBy { it.key }.takeLast(10).map { (week, values) ->
-        TrendPoint(week, values.average())
+        TrendPoint(week, GradeSimulation(values, weighted).average ?: 0.0)
     }
 }
 
@@ -719,14 +820,14 @@ private fun FinalMarksSection(
         val order = LinkedHashMap<String, String>()
         marks.forEach { subject ->
             subject.periods().forEach { period ->
-                if (period.nullableDouble("value") == null) return@forEach
+                if (period.optString("markText").isBlank() && period.nullableDouble("value") == null) return@forEach
                 val key = period.optString("ordinal").ifBlank { period.optString("name") }
                 if (key.isNotBlank()) order.getOrPut(key) { periodColumnLabel(period) }
             }
         }
         order
     }
-    val hasYear = remember(marks) { marks.any { it.nullableDouble("yearMark") != null } }
+    val hasYear = remember(marks) { marks.any { it.optString("yearMarkText").isNotBlank() || it.nullableDouble("yearMark") != null } }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -855,9 +956,9 @@ private fun FinalMarksTable(
                     overflow = TextOverflow.Ellipsis
                 )
                 periodColumns.keys.forEach { key ->
-                    FinalMarkCell(byKey[key]?.nullableDouble("value"))
+                    FinalMarkCell(byKey[key]?.nullableDouble("value"), byKey[key]?.optString("markText"))
                 }
-                if (hasYear) FinalMarkCell(subject.nullableDouble("yearMark"))
+                if (hasYear) FinalMarkCell(subject.nullableDouble("yearMark"), subject.optString("yearMarkText"))
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
@@ -865,9 +966,9 @@ private fun FinalMarksTable(
 }
 
 @Composable
-private fun FinalMarkCell(value: Double?) {
+private fun FinalMarkCell(value: Double?, label: String?) {
     Text(
-        formatMark(value),
+        if (value != null) formatMark(value) else label?.takeIf { it.isNotBlank() } ?: "—",
         modifier = Modifier.width(MARK_COLUMN_WIDTH),
         textAlign = TextAlign.Center,
         color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else markColor(value),
@@ -895,19 +996,43 @@ private fun JSONObject.periods(): List<JSONObject> =
 
 // ------------------------------------------------------------------ предметы --
 
+private fun JSONObject.matchingPeriod(term: DiaryPeriod?): JSONObject? = term?.let { range ->
+    periods().firstOrNull { it.optString("title") == range.title ||
+        (it.optString("start").take(10) == range.from && it.optString("end").take(10) == range.to) }
+}
+
+private fun JSONObject.marksFor(term: DiaryPeriod?): List<JSONObject> {
+    val marks = optJSONArray("marks")?.toObjectList().orEmpty()
+    if (term == null) return marks
+    return matchingPeriod(term)?.optJSONArray("marks")?.toObjectList() ?: marks.filter { term.contains(it.optString("date")) }
+}
+
+private fun List<JSONObject>.diaryAverage(weighted: Boolean): Double? =
+    MeshCore.summarizeMarks(this).nullableDouble(if (weighted) "weightedAverage" else "average")
+
 @Composable
-private fun SubjectMarksDetail(subject: JSONObject?, onMarkClick: (String) -> Unit = {}) {
+private fun SubjectMarksDetail(subject: JSONObject?, client: MeshClient, studentId: String?, prefs: DiaryPreferences, term: DiaryPeriod?,
+                               weighted: Boolean, chooseWeight: (Boolean) -> Unit, onMarkClick: (String) -> Unit = {}) {
     if (subject == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(Words.SubjectNotFound.text)
         }
         return
     }
-    val subjectMarks = remember(subject) {
-        subject.optJSONArray("marks")?.toObjectList().orEmpty()
-    }
+    val period = subject.matchingPeriod(term)
+    val subjectMarks = remember(subject, term) { subject.marksFor(term).sortedByDescending { it.optString("date") } }
     Column(modifier = Modifier.fillMaxSize()) {
-        SubjectSummaryCard(subject)
+        SubjectSummaryCard(subject, subjectMarks, period, weighted, term == null)
+        val simulationMarks = remember(subjectMarks) {
+            subjectMarks.mapNotNull { mark ->
+                val value = mark.nullableDouble("value")
+                val point = !mark.isNull("pointDeadline") && !mark.optString("markText").endsWith('*')
+                if (value == null && !point) null else SimulatedGrade(value ?: 2.0, mark.nullableDouble("weight") ?: 1.0,
+                    listOf(mark.optString("date"), mark.optString("controlForm"), mark.optString("markText"))
+                        .filter(String::isNotBlank).joinToString(" · "), included = value != null)
+            }
+        }
+        GradeSimulator(simulationMarks, client, studentId, prefs, weighted, chooseWeight)
         Spacer(Modifier.height(6.dp))
         if (subjectMarks.isEmpty()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -919,7 +1044,8 @@ private fun SubjectMarksDetail(subject: JSONObject?, onMarkClick: (String) -> Un
                 contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
             ) {
                 item {
-                    MarksCharts(subjectMarks)
+                    GradeCalculator(subjectMarks, weighted)
+                    MarksCharts(subjectMarks, weighted)
                     Spacer(Modifier.height(6.dp))
                 }
                 items(subjectMarks) { mark ->
@@ -931,11 +1057,32 @@ private fun SubjectMarksDetail(subject: JSONObject?, onMarkClick: (String) -> Un
 }
 
 @Composable
-private fun SubjectMarksCard(subject: JSONObject, onClick: () -> Unit) {
+private fun GradeCalculator(marks: List<JSONObject>, weighted: Boolean) {
+    val grades = remember(marks, weighted) {
+        marks.mapNotNull { mark -> mark.nullableDouble("value")?.let { it to (if (weighted) mark.nullableDouble("weight") ?: 1.0 else 1.0) } }
+    }
+    if (grades.isEmpty()) return
+    var target by remember { mutableIntStateOf(45) }
+    GlassCard(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("${Words.GradeGoal.text} · ${formatMark(target / 10.0)}")
+            Slider(value = target.toFloat(), onValueChange = { target = Math.round(it) },
+                valueRange = 20f..49f, steps = 28)
+            fivesNeeded(grades, target / 10.0)?.let { Text(Words.FivesRequired(it)) }
+        }
+    }
+}
+
+@Composable
+private fun SubjectMarksCard(subject: JSONObject, term: DiaryPeriod?, weighted: Boolean, onClick: () -> Unit) {
     val name = subject.optString("subjectName").ifBlank { Words.Subject.text }
-    val average = subject.nullableDouble("average")
-    val yearMark = subject.nullableDouble("yearMark")
-    val count = subject.optJSONArray("marks")?.length() ?: 0
+    val marks = remember(subject, term) { subject.marksFor(term) }
+    val average = remember(marks, weighted) { marks.diaryAverage(weighted) }
+        ?: subject.nullableDouble("average").takeIf { term == null && weighted }
+    val yearMark = subject.optString("yearMarkText").takeIf { it.isNotBlank() && it != "null" }
+        ?: subject.nullableDouble("yearMark")?.let(::formatMark)
+    val fixed = (if (term == null) subject else subject.matchingPeriod(term))?.optString("fixedMark").orEmpty().takeIf { it.isNotBlank() && it != "null" }
+    val count = marks.size
     val trend = when (subject.optString("dynamic")) {
         "UP" -> " ↑"
         "DOWN" -> " ↓"
@@ -944,7 +1091,8 @@ private fun SubjectMarksCard(subject: JSONObject, onClick: () -> Unit) {
     val details = buildList {
         average?.let { add(Words.Average(formatMark(it))) }
         if (count > 0) add(Words.Grades(count))
-        yearMark?.let { add(Words.YearLabel(formatMark(it))) }
+        if (term == null) yearMark?.let { add(Words.YearLabel(it)) }
+        fixed?.let { add("${Words.Attested.text} · $it") }
     }.joinToString(" · ") + trend
 
     GlassCard(
@@ -977,11 +1125,13 @@ private fun SubjectMarksCard(subject: JSONObject, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SubjectSummaryCard(subject: JSONObject) {
+private fun SubjectSummaryCard(subject: JSONObject, marks: List<JSONObject>, period: JSONObject?, weighted: Boolean, allYear: Boolean) {
     val name = subject.optString("subjectName").ifBlank { Words.Subject.text }
-    val average = subject.nullableDouble("average")
-    val subjectYear = subject.nullableDouble("yearMark")
-    val count = subject.optJSONArray("marks")?.length() ?: 0
+    val average = remember(marks, weighted) { marks.diaryAverage(weighted) }
+    val fixed = (if (allYear) subject else period)?.optString("fixedMark").orEmpty().takeIf { it.isNotBlank() && it != "null" }
+    val year = subject.optString("yearMarkText").takeIf { it.isNotBlank() && it != "null" }
+        ?: subject.nullableDouble("yearMark")?.let(::formatMark)
+    val count = marks.size
     val dynamic = subject.optString("dynamic")
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -997,7 +1147,8 @@ private fun SubjectSummaryCard(subject: JSONObject) {
             Spacer(Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SummaryStat(Words.AverageScore.text, formatMark(average))
-                if (subjectYear != null) SummaryStat(Words.Year.text, formatMark(subjectYear))
+                if (fixed != null) SummaryStat(Words.Attested.text, fixed)
+                if (allYear && year != null) SummaryStat(Words.Year.text, year)
                 SummaryStat(Words.GradeCount.text, count.toString())
             }
             if (dynamic == "UP" || dynamic == "DOWN") {
@@ -1039,6 +1190,9 @@ private fun MarkCard(mark: JSONObject, showSubject: Boolean, showDate: Boolean, 
         if (showSubject) {
             val controlForm = mark.optString("controlForm")
             if (controlForm.isNotBlank() && controlForm != "—") add(controlForm)
+        }
+        mark.optString("pointDeadline").takeIf { it.isNotBlank() && it != "null" && !markText.endsWith('*') }?.let {
+            add(Words.Due(MeshCore.dateShort(it)))
         }
         if (showDate) {
             val date = mark.optString("date")

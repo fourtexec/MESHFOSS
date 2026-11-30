@@ -25,6 +25,11 @@ class MeshApp : Application() {
     override fun onCreate() {
         super.onCreate()
         UiLanguage.select(getSharedPreferences("mesh_settings", MODE_PRIVATE).getString("language", "ru"))
+        // Versions up to 2.7.3 kept a local telemetry identity and an unsent queue.
+        for (name in listOf("analytics_id", "analytics_state.json", "analytics_queue.jsonl")) {
+            noBackupFilesDir.resolve(name).delete()
+            noBackupFilesDir.resolve("$name.tmp").delete()
+        }
         MeshLogStore.init(this)
         MeshLog.log("APP", "запуск MESHFOSS")
         createNotificationChannel()

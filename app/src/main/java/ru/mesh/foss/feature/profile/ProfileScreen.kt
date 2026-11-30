@@ -90,7 +90,8 @@ fun ProfileBody(
                 val p = profile!!
                 val children = (0 until (p.optJSONArray("children")?.length() ?: 0))
                     .mapNotNull { p.optJSONArray("children")?.optJSONObject(it) }
-                val child = p.optJSONObject("defaultChild") ?: children.firstOrNull()
+                val child = children.firstOrNull { it.optString("id") == store.studentId }
+                    ?: p.optJSONObject("defaultChild") ?: children.firstOrNull()
                 val parent = p.optJSONObject("parent")
 
                 ProfileHero(
@@ -102,6 +103,9 @@ fun ProfileBody(
                 )
                 Spacer(Modifier.height(8.dp))
 
+                child?.optString("personId")?.takeIf { it.isNotBlank() }?.let { person ->
+                    key(client, person) { ProfileAvatars(client, person) }
+                }
                 ProfileSection(Words.Student.text) {
                     ProfileRow(Words.FullName.text, child?.optString("name").orEmpty().ifBlank { "—" })
                     ProfileRow(Words.Class.text, child?.optString("className").orEmpty().ifBlank { "—" })

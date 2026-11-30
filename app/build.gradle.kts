@@ -12,7 +12,7 @@ val buildVersionCode = providers.environmentVariable("VERSION_CODE").orNull
     ?: 1
 val buildVersionName = providers.environmentVariable("VERSION_NAME").orNull
     ?.takeIf { it.isNotBlank() }
-    ?: "1.0.0"
+    ?: "3.0.0"
 
 // Постоянная release-подпись из GitHub Actions secrets.
 val signingStorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull

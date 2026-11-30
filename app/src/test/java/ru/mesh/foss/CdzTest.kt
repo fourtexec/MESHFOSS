@@ -4,9 +4,7 @@ import ru.mesh.foss.core.MeshCdz
 import ru.mesh.foss.core.MeshCore
 import ru.mesh.foss.core.UiLanguage
 import ru.mesh.foss.data.MeshClient
-import ru.mesh.foss.data.model.HomeworkLaunchLink
 
-import com.google.gson.Gson
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -42,8 +40,8 @@ class CdzTest {
               "action_id": 1, "action_name": "Пройти" },
             { "type": "attachments", "title": "task.pdf", "urls": [ { "url": "/files/task.pdf" } ] }
           ],
-          "homework_entry_student_id": 5305857296,
-          "homework_entry_id": 355435138,
+          "homework_entry_student_id": 5000000000,
+          "homework_entry_id": 100,
           "subject_name": "Химия",
           "date_prepared_for": "2026-11-24T00:00:00",
           "is_done": false
@@ -53,8 +51,8 @@ class CdzTest {
     @Test
     fun `ДЗ различает homework_entry_id и homework_entry_student_id`() {
         val hw = MeshCore.normalizeHomework(JSONObject(homeworkJson))
-        assertEquals("355435138", hw.getString("homeworkEntryId"))
-        assertEquals("5305857296", hw.getString("entryStudentId"))
+        assertEquals("100", hw.getString("homeworkEntryId"))
+        assertEquals("5000000000", hw.getString("entryStudentId"))
     }
 
     @Test
@@ -68,71 +66,29 @@ class CdzTest {
         assertFalse(file.getBoolean("isCdz"))
         assertEquals("Самостоятельная работа", fizikon.getString("typeName"))
         assertEquals("Тематический тест", test.getString("typeName"))
-        // Ссылка без контекста не засчитывается — запуск только через launch.
+        // Цифровое задание отображается в режиме чтения.
         assertEquals("", test.getString("url"))
         assertEquals("execute", test.getString("selectedMode"))
         assertTrue(file.getString("url").endsWith("/files/task.pdf"))
     }
 
     @Test
-    fun `тело additional_materials`() {
-        val materials = MeshCore.normalizeHomework(JSONObject(homeworkJson)).getJSONArray("materials")
-        val list = (0 until 2).map { materials.getJSONObject(it) }
-        val body = MeshCdz.additionalMaterialsBody("5305857296", list)
-        val items = body.getJSONArray("materials")
-        assertEquals(2, items.length())
-        val first = items.getJSONObject(0)
-        assertEquals("aaaa-1", first.getString("uuid"))
-        assertEquals("for_home", first.getString("purpose"))
-        assertEquals("execute", first.getString("selected_mode"))
-        assertEquals(5305857296L, first.getLong("homework_entry_student_id"))
-    }
-
-    @Test
-    fun `ответ additional_materials раскладывается по uuid`() {
-        val json = JSONObject(
-            """
-            { "additional_materials": [ { "purpose": "for_home", "material_groups": [ {
-                "selected_mode": "execute", "amount": 1, "materials": [ {
-                  "uuid": "aaaa-1", "type": "fizikon_module", "type_name": "Самостоятельная работа",
-                  "title": "Воздух и его состав", "description": "Приложение разработано…",
-                  "partner": { "id": 282, "name": "Облако Знаний", "icon_url": "https://example.org/i.png" },
-                  "urls": [
-                    { "type": "view", "url": "https://school.mos.ru/api/launcher/v1/launch?activity_url=x" },
-                    { "type": "edit", "url": "null" },
-                    { "type": "launch", "url": "https://school.mos.ru/api/launcher/v1/launch?activity_url=y" }
-                  ] } ] } ] } ] }
-            """.trimIndent()
-        )
-        val map = MeshCdz.normalizeAdditionalMaterials(json)
-        val card = map.getValue("aaaa-1")
-        assertEquals("Облако Знаний", card.getString("partnerName"))
-        assertEquals("Приложение разработано…", card.getString("description"))
-        assertTrue(card.getString("viewUrl").endsWith("activity_url=x"))
-        assertTrue(card.getString("launchUrl").endsWith("activity_url=y"))
-    }
-
-    @Test
-    fun `ссылка запуска из JSON разбирается Gson-моделью`() {
-        val link = Gson().fromJson(
-            """{"activity_url":"https://school.mos.ru/api/launcher/v1/launch?activity_url=x","url":null}""",
-            HomeworkLaunchLink::class.java
-        )
-        assertEquals(
-            "https://school.mos.ru/api/launcher/v1/launch?activity_url=x",
-            link.firstUrl()
-        )
-        val oldNull = Gson().fromJson("""{"url":"null"}""", HomeworkLaunchLink::class.java)
-        assertEquals(null, oldNull.firstUrl())
+    fun `Карточка ЦДЗ берёт описание из дневника`() {
+        val input = JSONObject(homeworkJson)
+        input.getJSONArray("materials").getJSONObject(0).put("partner", JSONObject().put("name", "Демо"))
+            .put("description", "Демонстрационный материал")
+        val item = MeshCore.normalizeHomework(input).getJSONArray("materials").getJSONObject(0)
+        assertEquals("Демо", item.getString("partnerName"))
+        assertEquals("Демонстрационный материал", item.getString("description"))
     }
 
     @Test
     fun `контекст LRS — work_type строкой, work_id числом`() {
-        val context = JSONObject(MeshCdz.lrsContext("aaaa-2", "person-uuid", "355435138"))
+        val context = JSONObject(MeshCdz.lrsContext("aaaa-2", "person-uuid", "100"))
         assertEquals("aaaa-2", context.getString("material_id"))
         assertEquals("person-uuid", context.getString("person_id"))
         assertEquals("1", context.get("work_type"))
-        assertEquals(355435138L, (context.get("work_id") as Number).toLong())
+        assertEquals(100L, (context.get("work_id") as Number).toLong())
     }
 
     @Test
@@ -198,12 +154,6 @@ class CdzTest {
         assertEquals(null, MeshCdz.parseInstant("вчера"))
     }
 
-    @Test
-    fun `только Облако Знаний запускает таймер`() {
-        assertTrue(MeshCdz.startsTimer("fizikon_module"))
-        assertFalse(MeshCdz.startsTimer("test_task_binding"))
-    }
-
     // ---------------------------------------------------- демо-сервер ----
 
     private var server: DemoMeshServer? = null
@@ -220,15 +170,7 @@ class CdzTest {
         return MeshClient(
             baseUrl = "http://127.0.0.1:$port",
             token = DemoMeshServer.DEMO_TOKEN,
-            timeoutMs = 5_000,
-            cookieJar = {
-                mapOf(
-                    "aupd_token" to DemoMeshServer.DEMO_TOKEN,
-                    "student_person_id" to "synthetic-contingent",
-                    // Посторонняя кука не должна раздувать заголовок до 431.
-                    "analytics_blob" to "x".repeat(9_000)
-                )
-            }
+            timeoutMs = 5_000
         )
     }
 
@@ -246,33 +188,13 @@ class CdzTest {
         val first = status.getJSONObject(materials.getJSONObject(0).getString("uuid"))
         val second = status.getJSONObject(materials.getJSONObject(1).getString("uuid"))
 
-        assertEquals("Облако Знаний", first.getString("partnerName"))
         assertTrue(first.getJSONObject("result").getBoolean("done"))
         assertEquals("4/5 баллов", MeshCdz.scoreText(first.getJSONObject("result")))
         assertFalse(second.getJSONObject("result").getBoolean("done"))
 
-        // Запуск: 302 с URL в теле; каждая ссылка новая (одноразовая).
-        val launch1 = client.launchHomeworkMaterial(homework.getString("homeworkEntryId"), materials.getJSONObject(0).getString("uuid"))
-        val launch2 = client.launchHomeworkMaterial(homework.getString("homeworkEntryId"), materials.getJSONObject(0).getString("uuid"))
-        assertTrue(launch1.contains(DemoMeshServer.DEMO_CDZ_PAGE))
-        assertTrue(launch1 != launch2)
-        val demo = server ?: error("demo server is not running")
-        assertTrue(demo.lastLaunchCookie.contains("aupd_token=${DemoMeshServer.DEMO_TOKEN}"))
-        assertTrue(demo.lastLaunchCookie.contains("student_person_id=synthetic-contingent"))
-        assertFalse(demo.lastLaunchCookie.contains("analytics_blob"))
-        assertTrue(demo.lastLaunchCookie.length < 7_000)
-        assertTrue(demo.lastLaunchReferer.endsWith("/diary/homeworks"))
-    }
-
-    @Test(expected = MeshCore.MeshError::class)
-    fun `запуск с homework_entry_student_id отклоняется`() {
-        val client = demoClient()
-        val today = MeshCore.today()
-        val homework = client.getHomeworks(null, MeshCore.addDays(today, -10), today)
-            .first { it.getJSONArray("materials").length() > 0 }
-        client.launchHomeworkMaterial(
-            homework.getString("entryStudentId"),
-            homework.getJSONArray("materials").getJSONObject(0).getString("uuid")
-        )
+        val before = client.requestCount
+        assertFalse(MeshCdz.isViewableMedia(materials.getJSONObject(0)))
+        assertTrue(runCatching { client.setOrdinaryHomeworkDone(homework, true) }.isFailure)
+        assertEquals(before, client.requestCount)
     }
 }

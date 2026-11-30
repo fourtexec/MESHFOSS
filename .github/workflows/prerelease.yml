@@ -8,6 +8,7 @@ on:
       - 'refactor/**'
       - 'feature/**'
       - 'design/**'
+      - 'codex/**'
     paths:
       - 'app/**'
       - 'gradle/**'
@@ -95,6 +96,7 @@ jobs:
         run: cp app/build/outputs/apk/debug/app-debug.apk "mesh-ranker-${VERSION_NAME}.apk"
 
       - name: Publish GitHub pre-release
+        if: ${{ !startsWith(github.ref, 'refs/heads/codex/') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: preview-${{ github.run_number }}

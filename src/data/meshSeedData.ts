@@ -9,8 +9,6 @@ export interface MeshAccount {
   className: string;
   profileId: string;
   personId: string;
-  isLive: boolean;
-  tokenPreview?: string;
 }
 
 export interface ScheduleLesson {
@@ -48,24 +46,12 @@ export interface SubjectGrades {
   yearForecast: number;
 }
 
-export interface CdzQuestion {
-  id: string;
-  prompt: string;
-  type: 'choice' | 'input';
-  options?: string[];
-  correctAnswer: string;
-  hint: string;
-}
-
 export interface CdzMaterial {
   id: string;
   title: string;
   publisher: string;
-  hasTimer: boolean;
-  durationMinutes?: number;
   status: 'not_started' | 'in_progress' | 'completed';
   scorePercent?: number;
-  questions: CdzQuestion[];
 }
 
 export interface HomeworkItem {
@@ -125,25 +111,23 @@ export interface MealTransaction {
 export const SEED_ACCOUNTS: MeshAccount[] = [
   {
     id: 'acc-student-1',
-    name: 'Артём Соколов',
-    initials: 'АС',
+    name: 'Демо-ученик',
+    initials: 'ДУ',
     role: 'student',
-    school: 'ГБОУ Школа № 1535, Москва',
+    school: 'Демо-школа',
     className: '10 «Б» · Физмат',
-    profileId: '39481204',
-    personId: '8f12c940-2b4a-4e11-a09d-74c8e211b901',
-    isLive: false,
+    profileId: 'demo-pupil',
+    personId: 'demo-person-a',
   },
   {
     id: 'acc-parent-1',
-    name: 'Елена Соколова',
-    initials: 'ЕС',
+    name: 'Демо-родитель',
+    initials: 'ДР',
     role: 'parent',
-    school: 'ГБОУ Школа № 1535, Москва',
+    school: 'Демо-школа',
     className: 'Родитель · 2 ребёнка',
-    profileId: '10928374',
-    personId: '2c44d819-91e7-4c19-992b-18a4e320f012',
-    isLive: false,
+    profileId: 'demo-parent',
+    personId: 'demo-person-b',
   },
 ];
 
@@ -162,7 +146,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 2,
     number: 1,
     subject: 'Алгебра и начала анализа',
-    teacher: 'Морозова И. В.',
+    teacher: 'Демо-педагог',
     room: '304',
     startTime: '08:30',
     endTime: '09:15',
@@ -178,7 +162,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 2,
     number: 2,
     subject: 'Физика',
-    teacher: 'Волков А. С.',
+    teacher: 'Демо-педагог',
     room: '215',
     startTime: '09:25',
     endTime: '10:10',
@@ -193,7 +177,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 2,
     number: 3,
     subject: 'Информатика',
-    teacher: 'Кузнецов Д. Е.',
+    teacher: 'Демо-педагог',
     room: '408',
     startTime: '10:30',
     endTime: '11:15',
@@ -209,7 +193,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 2,
     number: 4,
     subject: 'Английский язык',
-    teacher: 'Смирнова О. П.',
+    teacher: 'Демо-педагог',
     room: '312',
     startTime: '11:35',
     endTime: '12:20',
@@ -225,7 +209,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 2,
     number: 5,
     subject: 'История России',
-    teacher: 'Белова Н. Г.',
+    teacher: 'Демо-педагог',
     room: '201',
     startTime: '12:40',
     endTime: '13:25',
@@ -240,7 +224,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 2,
     number: 6,
     subject: 'Геометрия',
-    teacher: 'Морозова И. В.',
+    teacher: 'Демо-педагог',
     room: '304',
     startTime: '13:35',
     endTime: '14:20',
@@ -256,7 +240,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 0,
     number: 1,
     subject: 'Русский язык',
-    teacher: 'Орлова Т. А.',
+    teacher: 'Демо-педагог',
     room: '118',
     startTime: '08:30',
     endTime: '09:15',
@@ -270,7 +254,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 0,
     number: 2,
     subject: 'Алгебра и начала анализа',
-    teacher: 'Морозова И. В.',
+    teacher: 'Демо-педагог',
     room: '304',
     startTime: '09:25',
     endTime: '10:10',
@@ -283,7 +267,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 0,
     number: 3,
     subject: 'Физика',
-    teacher: 'Волков А. С.',
+    teacher: 'Демо-педагог',
     room: '215',
     startTime: '10:30',
     endTime: '11:15',
@@ -298,7 +282,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 1,
     number: 1,
     subject: 'Информатика',
-    teacher: 'Кузнецов Д. Е.',
+    teacher: 'Демо-педагог',
     room: '408',
     startTime: '08:30',
     endTime: '09:15',
@@ -311,7 +295,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 1,
     number: 2,
     subject: 'Химия',
-    teacher: 'Громова М. Л.',
+    teacher: 'Демо-педагог',
     room: '320',
     startTime: '09:25',
     endTime: '10:10',
@@ -325,7 +309,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 1,
     number: 3,
     subject: 'Литература',
-    teacher: 'Орлова Т. А.',
+    teacher: 'Демо-педагог',
     room: '118',
     startTime: '10:30',
     endTime: '11:15',
@@ -339,7 +323,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 3,
     number: 1,
     subject: 'Геометрия',
-    teacher: 'Морозова И. В.',
+    teacher: 'Демо-педагог',
     room: '304',
     startTime: '08:30',
     endTime: '09:15',
@@ -352,7 +336,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 3,
     number: 2,
     subject: 'Обществознание',
-    teacher: 'Белова Н. Г.',
+    teacher: 'Демо-педагог',
     room: '201',
     startTime: '09:25',
     endTime: '10:10',
@@ -366,7 +350,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 4,
     number: 1,
     subject: 'Физика',
-    teacher: 'Волков А. С.',
+    teacher: 'Демо-педагог',
     room: '215',
     startTime: '08:30',
     endTime: '09:15',
@@ -379,7 +363,7 @@ export const SEED_SCHEDULE: ScheduleLesson[] = [
     dayIndex: 4,
     number: 2,
     subject: 'Информатика',
-    teacher: 'Кузнецов Д. Е.',
+    teacher: 'Демо-педагог',
     room: '408',
     startTime: '09:25',
     endTime: '10:10',
@@ -393,7 +377,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'alg',
     subject: 'Алгебра и начала анализа',
-    teacher: 'Морозова И. В.',
+    teacher: 'Демо-педагог',
     term1: 5,
     term2: 5,
     yearForecast: 5,
@@ -407,7 +391,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'inf',
     subject: 'Информатика',
-    teacher: 'Кузнецов Д. Е.',
+    teacher: 'Демо-педагог',
     term1: 5,
     term2: 5,
     yearForecast: 5,
@@ -420,7 +404,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'phy',
     subject: 'Физика',
-    teacher: 'Волков А. С.',
+    teacher: 'Демо-педагог',
     term1: 5,
     term2: 4,
     yearForecast: 5,
@@ -434,7 +418,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'eng',
     subject: 'Английский язык',
-    teacher: 'Смирнова О. П.',
+    teacher: 'Демо-педагог',
     term1: 4,
     term2: 5,
     yearForecast: 5,
@@ -447,7 +431,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'rus',
     subject: 'Русский язык',
-    teacher: 'Орлова Т. А.',
+    teacher: 'Демо-педагог',
     term1: 5,
     term2: 5,
     yearForecast: 5,
@@ -460,7 +444,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'his',
     subject: 'История России',
-    teacher: 'Белова Н. Г.',
+    teacher: 'Демо-педагог',
     term1: 4,
     term2: 5,
     yearForecast: 5,
@@ -472,7 +456,7 @@ export const SEED_GRADES: SubjectGrades[] = [
   {
     subjectId: 'chem',
     subject: 'Химия',
-    teacher: 'Громова М. Л.',
+    teacher: 'Демо-педагог',
     term1: 4,
     term2: 4,
     yearForecast: 4,
@@ -496,34 +480,7 @@ export const SEED_HOMEWORKS: HomeworkItem[] = [
       id: 'cdz-trig-101',
       title: 'Тригонометрические уравнения и окружность',
       publisher: 'МЭШ · Облако Знаний',
-      hasTimer: true,
-      durationMinutes: 15,
       status: 'not_started',
-      questions: [
-        {
-          id: 'q1',
-          prompt: 'Чему равно значение sin(π/6) + cos(π/3)?',
-          type: 'choice',
-          options: ['0.5', '1', '√3 / 2', '2'],
-          correctAnswer: '1',
-          hint: 'Оба слагаемых равны 1/2.',
-        },
-        {
-          id: 'q2',
-          prompt: 'Сколько корней имеет уравнение cos(x) = 0 на отрезке [0; 2π]?',
-          type: 'choice',
-          options: ['1', '2', '3', '4'],
-          correctAnswer: '2',
-          hint: 'Проверьте точки π/2 и 3π/2 на единичной окружности.',
-        },
-        {
-          id: 'q3',
-          prompt: 'Введите наименьший положительный корень уравнения tg(x) = 1 в градусах (только число):',
-          type: 'input',
-          correctAnswer: '45',
-          hint: 'tg(45°) = 1.',
-        },
-      ],
     },
   },
   {
@@ -537,25 +494,7 @@ export const SEED_HOMEWORKS: HomeworkItem[] = [
       id: 'cdz-dp-204',
       title: 'Динамическое программирование: базовые задачи',
       publisher: 'Библиотека МЭШ',
-      hasTimer: false,
       status: 'not_started',
-      questions: [
-        {
-          id: 'dp1',
-          prompt: 'Какова временная сложность вычисления N-го числа Фибоначчи с мемоизацией?',
-          type: 'choice',
-          options: ['O(1)', 'O(log N)', 'O(N)', 'O(2^N)'],
-          correctAnswer: 'O(N)',
-          hint: 'Каждое состояние от 0 до N вычисляется ровно один раз.',
-        },
-        {
-          id: 'dp2',
-          prompt: 'Сколько способов подняться на 4-ю ступеньку, если можно шагать на 1 или 2 ступеньки (старт с 0)? Введите число:',
-          type: 'input',
-          correctAnswer: '5',
-          hint: 'dp[0]=1, dp[1]=1, dp[2]=2, dp[3]=3, dp[4]=5.',
-        },
-      ],
     },
   },
   {
@@ -593,13 +532,13 @@ export const SEED_HOMEWORKS: HomeworkItem[] = [
 ];
 
 export const SEED_RANKING: ClassRankEntry[] = [
-  { rank: 1, name: 'Полина Васильева', average: 4.91, delta: 0, subjectAverages: { alg: 4.95, inf: 4.88, phy: 4.92, eng: 5.0 } },
-  { rank: 2, name: 'Артём Соколов', average: 4.78, delta: +1, isCurrentUser: true, subjectAverages: { alg: 4.88, inf: 5.0, phy: 4.38, eng: 4.4 } },
-  { rank: 3, name: 'Максим Лебедев', average: 4.74, delta: -1, subjectAverages: { alg: 4.72, inf: 4.9, phy: 4.75, eng: 4.6 } },
-  { rank: 4, name: 'София Петрова', average: 4.66, delta: +2, subjectAverages: { alg: 4.6, inf: 4.5, phy: 4.55, eng: 4.95 } },
-  { rank: 5, name: 'Даниил Козлов', average: 4.52, delta: 0, subjectAverages: { alg: 4.5, inf: 4.8, phy: 4.4, eng: 4.35 } },
-  { rank: 6, name: 'Анна Новикова', average: 4.41, delta: -2, subjectAverages: { alg: 4.35, inf: 4.2, phy: 4.3, eng: 4.8 } },
-  { rank: 7, name: 'Илья Морозов', average: 4.28, delta: +1, subjectAverages: { alg: 4.2, inf: 4.6, phy: 4.15, eng: 4.1 } },
+  { rank: 1, name: 'Демо-участник 1', average: 4.91, delta: 0, subjectAverages: { alg: 4.95, inf: 4.88, phy: 4.92, eng: 5.0 } },
+  { rank: 2, name: 'Демо-ученик', average: 4.78, delta: +1, isCurrentUser: true, subjectAverages: { alg: 4.88, inf: 5.0, phy: 4.38, eng: 4.4 } },
+  { rank: 3, name: 'Демо-участник 3', average: 4.74, delta: -1, subjectAverages: { alg: 4.72, inf: 4.9, phy: 4.75, eng: 4.6 } },
+  { rank: 4, name: 'Демо-участник 4', average: 4.66, delta: +2, subjectAverages: { alg: 4.6, inf: 4.5, phy: 4.55, eng: 4.95 } },
+  { rank: 5, name: 'Демо-участник 5', average: 4.52, delta: 0, subjectAverages: { alg: 4.5, inf: 4.8, phy: 4.4, eng: 4.35 } },
+  { rank: 6, name: 'Демо-участник 6', average: 4.41, delta: -2, subjectAverages: { alg: 4.35, inf: 4.2, phy: 4.3, eng: 4.8 } },
+  { rank: 7, name: 'Демо-участник 7', average: 4.28, delta: +1, subjectAverages: { alg: 4.2, inf: 4.6, phy: 4.15, eng: 4.1 } },
 ];
 
 export const SEED_PASSES: AttendancePass[] = [

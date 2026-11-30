@@ -76,12 +76,13 @@ fun PortfolioScreen(
     modifier: Modifier = Modifier,
 ) {
     val vm: PortfolioViewModel = viewModel(
-        key = "portfolio:${client.profileId.orEmpty()}:${personId.orEmpty()}",
+        key = "portfolio:${System.identityHashCode(client)}:${client.profileId.orEmpty()}:${personId.orEmpty()}",
         factory = PortfolioViewModel.factory(client, personId),
     )
     val state by vm.state.collectAsStateWithLifecycle()
     PortfolioContent(
         state = state,
+        client = client,
         onRefresh = vm::refresh,
         modifier = modifier,
     )
@@ -89,6 +90,7 @@ fun PortfolioScreen(
 
 @Composable
 private fun PortfolioContent(
+    client: MeshClient,
     state: PortfolioUiState,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -123,6 +125,7 @@ private fun PortfolioContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item { PortfolioHeader(state.context, state) }
+                state.personId?.let { person -> item { PortfolioDiagnosticRanks(client, person) } }
 
                 if (state.widgets.isNotEmpty()) {
                     item { PortfolioWidgetsCard(state.widgets) }
@@ -142,6 +145,7 @@ private fun PortfolioContent(
                     item { PortfolioSectionTitle(Words.PortfolioEvents.text) }
                     item {
                         PortfolioEventsCard(
+                            client = client, person = state.personId,
                             events = state.events,
                             rewards = state.rewards,
                         )
@@ -152,6 +156,7 @@ private fun PortfolioContent(
                     item { PortfolioSectionTitle(Words.PortfolioRewards.text) }
                     item {
                         PortfolioRewardsCard(
+                            client = client, person = state.personId,
                             rewards = state.rewards,
                             events = state.events,
                         )
@@ -477,6 +482,7 @@ private fun PortfolioFinalMarksCard(years: List<PortfolioFinalYear>) {
 
 @Composable
 private fun PortfolioEventsCard(
+    client: MeshClient, person: String?,
     events: List<PortfolioEvent>,
     rewards: List<PortfolioReward>,
 ) {
@@ -489,7 +495,14 @@ private fun PortfolioEventsCard(
         Column(Modifier.padding(16.dp)) {
             shown.forEachIndexed { index, event ->
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = 9.dp))
-                PortfolioEventRow(event, rewardsByEvent[event.id?.toString().orEmpty()].orEmpty())
+                val linked = rewardsByEvent[event.id?.toString().orEmpty()].orEmpty()
+                PortfolioEventRow(event, linked)
+                if (person != null && event.id != null) {
+                    val olympiad = event.typeCode == 8 || !event.stages.isNullOrEmpty() || event.name.orEmpty().contains("олимпиад", true)
+                    val entity = linked.firstOrNull()?.entityType ?: if (olympiad) "study" else "event"
+                    PortfolioDetailLink(client, person, event.id, entity, event.name, event.description,
+                        event.files.orEmpty() + linked.flatMap { it.files.orEmpty() }, event.stages.orEmpty())
+                }
             }
             if (events.size > 5) {
                 TextButton(onClick = { showAll = !showAll }) {
@@ -560,6 +573,7 @@ private fun PortfolioEventRow(event: PortfolioEvent, rewards: List<PortfolioRewa
 
 @Composable
 private fun PortfolioRewardsCard(
+    client: MeshClient, person: String?,
     rewards: List<PortfolioReward>,
     events: List<PortfolioEvent>,
 ) {
@@ -578,6 +592,10 @@ private fun PortfolioRewardsCard(
                     reward = reward,
                     event = eventsById[reward.entityId],
                 )
+                if (person != null && reward.id != null) {
+                    PortfolioDetailLink(client, person, reward.id, reward.entityType ?: "reward",
+                        reward.name, listOfNotNull(reward.description, reward.rewardNumber).joinToString(" · "), reward.files.orEmpty())
+                }
             }
             if (rewards.size > 6) {
                 TextButton(onClick = { showAll = !showAll }) {

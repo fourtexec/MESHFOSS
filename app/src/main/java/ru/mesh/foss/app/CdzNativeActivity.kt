@@ -2,27 +2,17 @@ package ru.mesh.foss.app
 
 import ru.mesh.foss.core.UiLanguage
 import ru.mesh.foss.core.Words
-import ru.mesh.foss.feature.cdz.CdzNativeScreen
-import ru.mesh.foss.feature.cdz.CdzNativeViewModel
 import ru.mesh.foss.feature.cdz.CdzResultScreen
 import ru.mesh.foss.feature.cdz.CdzResultViewModel
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 
-/**
- * Окно нативного прохождения ЦДЗ.
- *
- * Activity — только хост: состояние, сеть и черновики живут в
- * [CdzNativeViewModel], интерфейс — в [CdzNativeScreen]. Тема и дизайн
- * берутся из общего `MeshRankerTheme`, поэтому окно выглядит так же, как
- * остальные экраны приложения.
- */
+/** Просмотр сохранённого сервером результата ЦДЗ. */
 class CdzNativeActivity : FragmentActivity() {
 
     companion object {
@@ -35,8 +25,12 @@ class CdzNativeActivity : FragmentActivity() {
                 .putExtra(EXTRA_TITLE, title)
 
         /** `/exam/challenge/{cid}/attempt/{aid}` — страница результата, не запуска. */
-        fun isResultUrl(url: String): Boolean =
-            Regex("/exam/challenge/\\d+/attempt/\\d+").containsMatchIn(url)
+        fun isResultUrl(url: String): Boolean {
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+            return uri.scheme.equals("https", true) && uri.host.equals("uchebnik.mos.ru", true) &&
+                uri.userInfo == null && uri.port in listOf(-1, 443) &&
+                Regex("/exam/challenge/[0-9]+/attempt/[0-9]+/?").matches(uri.path.orEmpty())
+        }
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -63,39 +57,6 @@ class CdzNativeActivity : FragmentActivity() {
             return
         }
 
-        title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: Words.CdzNativeTitle.text
-        val viewModel = ViewModelProvider(
-            this,
-            CdzNativeViewModel.Factory(
-                app = application,
-                url = url,
-            ),
-        )[CdzNativeViewModel::class.java]
-        setContent {
-            MeshRankerTheme {
-                CdzNativeScreen(
-                    viewModel = viewModel,
-                    onClose = { finish() },
-                    onOpenAttemptResult = { attemptId ->
-                        val challenge = viewModel.challengeId
-                        if (challenge.isNotBlank()) {
-                            startActivity(
-                                CdzNativeActivity.intent(
-                                    this,
-                                    "https://uchebnik.mos.ru/exam/challenge/$challenge/attempt/$attemptId",
-                                    Words.CdzResult.text,
-                                )
-                            )
-                        }
-                    },
-                    onOpenInBrowser = {
-                        runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }
-                    },
-                )
-            }
-        }
+        finish()
     }
 }

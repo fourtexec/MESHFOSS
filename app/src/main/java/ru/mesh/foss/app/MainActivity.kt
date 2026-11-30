@@ -13,6 +13,8 @@ import ru.mesh.foss.feature.attendance.*
 import ru.mesh.foss.feature.food.*
 import ru.mesh.foss.feature.homeworks.*
 import ru.mesh.foss.feature.login.*
+import ru.mesh.foss.feature.dashboard.DashboardScreen
+import ru.mesh.foss.feature.services.SchoolServicesScreen
 import ru.mesh.foss.feature.marks.*
 import ru.mesh.foss.feature.moskvenok.*
 import ru.mesh.foss.feature.olympiads.*
@@ -22,16 +24,13 @@ import ru.mesh.foss.feature.ranking.*
 import ru.mesh.foss.feature.schedule.*
 import ru.mesh.foss.feature.settings.*
 
-import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -79,7 +78,8 @@ class MainActivity : FragmentActivity() {
             MeshRankerTheme {
                 val context = LocalContext.current
                 val registry = remember { AccountRegistry(context).also { it.ensureLegacy() } }
-                AppRoot(store = SessionStore(context, registry.activeScope()))
+                val store = remember(context, registry) { SessionStore(context, registry.activeScope()) }
+                AppRoot(store)
             }
         }
     }
@@ -92,6 +92,7 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID) }
     var themeColors by remember { mutableStateOf(prefs.getString("theme_colors", null)) }
     var design by remember { mutableStateOf(Design.migrate(prefs)) }
+    var appearance by remember(prefs) { mutableStateOf(Appearance.load(prefs)) }
     val liquid = design == Design.LIQUID
     val language = UiLanguage.code
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -145,6 +146,10 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
         LocalContext provides localized,
         androidx.compose.ui.platform.LocalConfiguration provides localized.resources.configuration,
         LocalAppTheme provides applyTheme,
+        LocalAppearance provides appearance,
+        LocalChangeAppearance provides { transform ->
+            appearance = transform(appearance).sanitized().also { it.save(prefs) }
+        },
         LocalAppLanguageSetter provides applyLanguage,
         LocalDesign provides design,
         LocalDesignSetter provides applyDesign
@@ -156,9 +161,9 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
             shapes = shapes
         ) {
             if (liquid) {
-                LiquidBackdrop(content)
+                LiquidBackdrop(background = { AppearanceBackdrop() }) { AppearanceLayers { DiaryRefresh(content) } }
             } else {
-                Surface(color = MaterialTheme.colorScheme.background, content = content)
+                Surface(color = MaterialTheme.colorScheme.background) { AppearanceLayers { DiaryRefresh(content) } }
             }
         }
     }
@@ -188,6 +193,7 @@ fun AppRoot(
             baseUrl = MeshCore.HOST,
             token = store.token,
             profileId = store.studentId,
+            offlineDiary = store.offlineDiary,
             nameCache = store.loadNameCache(),
             onToken = { newToken -> store.token = newToken },
             onName = { id, name -> store.saveName(id, name) },
@@ -213,6 +219,10 @@ fun AppRoot(
         val studentId = child?.optString("id")?.takeIf { it.isNotBlank() }
         val personId = child?.optString("personId")?.takeIf { it.isNotBlank() }
             ?: child?.optString("contingent_guid")?.takeIf { it.isNotBlank() }
+        if (studentId != null && store.studentId?.let { it != studentId } == true) {
+            store.clearStudentData()
+            client.nameCache.clear()
+        }
         if (studentId != null) {
             activeStudentId = studentId
             store.studentId = studentId
@@ -243,6 +253,8 @@ fun AppRoot(
             return
         }
         store.clear()
+        client.nameCache.clear()
+        MarkAlertsWorker.schedule(context, store)
         token = ""
         profile = null
         activeStudentId = null
@@ -269,61 +281,12 @@ fun AppRoot(
         }
     }
 
-    /**
-     * Вход по JSON-кукам (например `mos_cookies.json`): обновляем токен по cookie
-     * и сохраняем его в текущую сессию вместе с кэшем и куками.
-     */
-    fun loginWithCookies(raw: String) {
-        loginLoading = true
-        loginError = null
-        scope.launch {
-            try {
-                val jar = CookieJson.parse(raw)
-                if (jar.isEmpty()) {
-                    loginError = Words.CookiesInvalid.text
-                    return@launch
-                }
-                val refreshed = withContext(Dispatchers.IO) { CookieRefresh.refresh(jar) }
-                    ?: throw MeshCore.MeshError(Words.CookiesSignInFailed.text, "cookies")
-                val rotatedJar = CookieJson.parse(org.json.JSONObject(refreshed.jar).toString())
-                    .ifEmpty { jar }
-                val freshCookieJson = org.json.JSONObject(rotatedJar as Map<*, *>).toString()
-                client.token = refreshed.token
-                val result = withContext(Dispatchers.IO) { client.signIn(refreshed.token) }
-                val tokenValue = result.optString("token", refreshed.token)
-                val prof = result.optJSONObject("profile")
-                    ?: withContext(Dispatchers.IO) { client.fetchProfile() }
-                val children = (0 until (prof.optJSONArray("children")?.length() ?: 0))
-                    .mapNotNull { prof.optJSONArray("children")?.optJSONObject(it) }
-                val child = children.firstOrNull()
-                val studentId = child?.optString("id")?.takeIf { it.isNotBlank() }
-                val personId = child?.optString("personId")?.takeIf { it.isNotBlank() }
-                    ?: child?.optString("contingent_guid")?.takeIf { it.isNotBlank() }
-                if (studentId == null || personId == null) {
-                    throw MeshCore.MeshError(Words.NoStudentFoundSignInAsAParent.text, "no-student")
-                }
-                store.authCookies = freshCookieJson
-                store.token = tokenValue
-                client.token = tokenValue
-                token = tokenValue
-                if (!applyProfile(prof)) {
-                    throw MeshCore.MeshError(Words.NoStudentFoundSignInAsAParent.text, "no-student")
-                }
-                loginError = null
-                screen = "main"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loginError = Words.CookiesSignInFailed.text
-                MeshLog.error("AUTH", e)
-            } finally {
-                if (isActive) loginLoading = false
-            }
-        }
-    }
+    LaunchedEffect(store) { MarkAlertsWorker.schedule(context, store) }
 
     // Проверка обновлений на GitHub Releases: не чаще одного раза в 15 минут.
     LaunchedEffect(Unit) {
+        if (!context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE)
+                .getBoolean("auto_check_releases", true)) return@LaunchedEffect
         val now = System.currentTimeMillis()
         if (now - store.lastUpdateCheck < UpdateChecker.CHECK_INTERVAL_MS) return@LaunchedEffect
         store.lastUpdateCheck = now
@@ -418,6 +381,7 @@ fun AppRoot(
 
     when {
         screen == "login" -> LoginScreen(
+            store = store,
             onLogin = { rawToken ->
                 loginLoading = true
                 loginError = null
@@ -449,7 +413,6 @@ fun AppRoot(
             },
             loading = loginLoading,
             error = loginError,
-            onLoginCookies = { raw -> loginWithCookies(raw) },
             onPreview = { enterPreview() },
             restoreSession = true
         )
@@ -518,7 +481,9 @@ private data class NavState(
     val rankingSubjectId: String? = null,
     val marksSubjectId: String? = null,
     val marksSubjectName: String? = null,
-    val target: HomeworkTarget? = null
+    val target: HomeworkTarget? = null,
+    val service: String? = null,
+    val scheduleDate: String? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -532,7 +497,10 @@ fun MainScaffold(
     isPreview: Boolean = false,
     onLogout: () -> Unit,
 ) {
-    var currentTab by remember { mutableStateOf("ranking") }
+    val startTab = LocalAppearance.current.startTab
+    var currentTab by remember { mutableStateOf(startTab) }
+    var scheduleDate by remember { mutableStateOf<String?>(null) }
+    var serviceTarget by remember { mutableStateOf<String?>(null) }
     var olympiadAttemptOpen by remember { mutableStateOf(false) }
     val hapticView = LocalView.current
     // Вибрация при нажатиях: общий переключатель в Настройках (mesh_settings),
@@ -565,7 +533,9 @@ fun MainScaffold(
         rankingSubjectId = rankingSubjectId,
         marksSubjectId = marksSubjectId,
         marksSubjectName = marksSubjectName,
-        target = homeworkTarget
+        target = homeworkTarget,
+        service = serviceTarget,
+        scheduleDate = scheduleDate,
     )
 
     fun navigateTo(next: NavState) {
@@ -576,6 +546,8 @@ fun MainScaffold(
         rankingSubjectId = next.rankingSubjectId
         marksSubjectId = next.marksSubjectId
         marksSubjectName = next.marksSubjectName
+        serviceTarget = next.service
+        scheduleDate = next.scheduleDate
         homeworkTarget = next.target
     }
 
@@ -591,16 +563,22 @@ fun MainScaffold(
             rankingSubjectId = previous.rankingSubjectId
             marksSubjectId = previous.marksSubjectId
             marksSubjectName = previous.marksSubjectName
+            serviceTarget = previous.service
+            scheduleDate = previous.scheduleDate
             homeworkTarget = previous.target
         } else {
             rankingSubjectId = null
             marksSubjectId = null
             marksSubjectName = null
+            serviceTarget = null
+            scheduleDate = null
             homeworkTarget = null
         }
     }
 
-    val screenTitle = when (currentTab) {
+    val offline = client.offlineDiary?.showingSavedData?.collectAsState()?.value == true
+    val tabTitle = when (currentTab) {
+        "dashboard", "search" -> NavTabs.label(currentTab)
         "ranking" -> Words.Ranking.text
         "marks" -> if (marksSubjectName.isNullOrBlank()) Words.GradesTab.text else "${Words.GradesTab.text} · $marksSubjectName"
         "homeworks" -> Words.HomeworkLabel.text
@@ -608,11 +586,14 @@ fun MainScaffold(
         "attendance" -> Words.Attendance.text
         "moskvenok" -> Words.Moskvenok.text
         "olympiads" -> Words.Olympiads.text
+        "services" -> Words.SchoolServices.text
         "portfolio" -> Words.Portfolio.text
         "food" -> Words.MealsAndBalance.text
         "settings" -> Words.Settings.text
         else -> Words.MeshRanking.text
     }
+
+    val screenTitle = if (offline) "$tabTitle · ${Words.Offline.text}" else tabTitle
 
     val design = LocalDesign.current
     val liquid = design == Design.LIQUID
@@ -713,7 +694,7 @@ fun MainScaffold(
                 }
             }
         },
-        containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = if (liquid || LocalAppearance.current.wallpaper != null || LocalAppearance.current.mode != WeatherMode.OFF) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             // Экран результата олимпиады рисует собственный top bar.
             // Второй bar из основного Scaffold давал двойную полосу «Результаты».
@@ -809,6 +790,12 @@ fun MainScaffold(
                 modifier = Modifier.fillMaxSize()
             ) { tab ->
                 when (tab) {
+                    "dashboard", "search" -> DashboardScreen(client, studentId,
+                        open = { navigateTo(NavState(tab = it)) },
+                        openSchedule = { navigateTo(NavState(tab = "schedule", scheduleDate = it)) },
+                        openHomework = { navigateTo(NavState(tab = "homeworks", target = it)) },
+                        openSubject = { id, name -> navigateTo(NavState(tab = "marks", marksSubjectId = id, marksSubjectName = name)) },
+                        openService = { navigateTo(NavState(tab = "services", service = it)) }, search = tab == "search")
                     "ranking" -> RankingScreen(
                         store,
                         client,
@@ -823,6 +810,7 @@ fun MainScaffold(
                         studentId,
                         personId = personId,
                         subjectId = marksSubjectId,
+                        gradeLevel = profile?.optJSONObject("defaultChild")?.optString("className")?.takeWhile(Char::isDigit)?.toIntOrNull(),
                         onOpenSubject = { id, name ->
                             if (id.isNotBlank()) {
                                 navigateTo(
@@ -848,6 +836,7 @@ fun MainScaffold(
                         client,
                         studentId,
                         personId = personId,
+                        initialDate = scheduleDate,
                         onHomeworkClick = { navigateTo(NavState(tab = "homeworks", target = it)) }
                     )
                     "attendance" -> AttendanceScreen(client, studentId, personId)
@@ -856,6 +845,7 @@ fun MainScaffold(
                         client = client,
                         onAttemptOpenChanged = { olympiadAttemptOpen = it },
                     )
+                    "services" -> SchoolServicesScreen(client, studentId, personId, profile?.optJSONObject("defaultChild"), serviceTarget)
                     "portfolio" -> PortfolioScreen(client, personId)
                     "food" -> FoodScreen(store, client, personId)
                     "settings" -> SettingsScreen(store, client, profile, onLogout)
@@ -1196,33 +1186,13 @@ private fun MoreTabTile(
 
 @Composable
 fun LoginScreen(
+    store: SessionStore,
     onLogin: (String) -> Unit,
     loading: Boolean,
     error: String?,
-    onLoginCookies: (String) -> Unit,
     onPreview: () -> Unit = {},
     restoreSession: Boolean = true,
 ) {
-    var tokenInput by remember { mutableStateOf("") }
-    var experimental by remember { mutableStateOf(false) }
-    var qrLink by remember { mutableStateOf<String?>(null) }
-    var cookieJson by remember { mutableStateOf("") }
-    val context = LocalContext.current
-    val cookieFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()?.let { cookieJson = it }
-        }
-    }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val url = MeshCore.loginUrl()
-    val webLogin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val token = result.data?.getStringExtra(SchoolLoginActivity.EXTRA_TOKEN)
-            if (!token.isNullOrBlank()) onLogin(token)
-        }
-    }
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.Center,
@@ -1247,12 +1217,7 @@ fun LoginScreen(
 
         // Основной и единственный видимый способ входа — одноразовая QR-ссылка.
         // Панель сама чинит устаревший токен по сохранённым кукам.
-        QrLoginPanel(
-        onLogin = onLogin,
-        loading = loading,
-        onLink = { qrLink = it },
-        restoreSession = restoreSession,
-    )
+        QrLoginPanel(store = store, onLogin = onLogin, loading = loading, restoreSession = restoreSession)
 
         Spacer(Modifier.height(12.dp))
         val liquid = LocalDesign.current == Design.LIQUID
@@ -1269,169 +1234,10 @@ fun LoginScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        // Остальные способы спрятаны за красной кнопкой инструментов.
-        GlassButton(
-            onClick = { experimental = true },
-            enabled = !loading,
-            shape = if (liquid) Liquid.ButtonShape else MaterialTheme.shapes.extraLarge,
-            tint = MaterialTheme.colorScheme.error,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_tools),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(Words.ExperimentalSignInMethods.text, style = MaterialTheme.typography.titleSmall)
-        }
-
         error?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error)
         }
     }
 
-    if (experimental) {
-        AlertDialog(
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.dialogGlass(),
-            containerColor = Color.Transparent,
-            onDismissRequest = { experimental = false },
-            title = { Text(Words.ExperimentalSignInMethods.text) },
-            text = {
-                LiquidModalScope {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        // Вход по cookie JSON (например mos_cookies.json) — experimental.
-                        Text(
-                            Words.SignInWithCookiesJson.text,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            Words.CookiesJsonHint.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassOutlinedButton(onClick = { cookieFile.launch("*/*") }) {
-                                Text(Words.PickCookiesFile.text)
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = cookieJson,
-                            onValueChange = { cookieJson = it },
-                            label = { Text(Words.PasteCookiesJson.text) },
-                            modifier = Modifier.fillMaxWidth(),
-                            minLines = 3
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        GlassButton(
-                            onClick = {
-                                val value = cookieJson.trim()
-                                if (value.isNotBlank()) {
-                                    onLoginCookies(value)
-                                    experimental = false
-                                }
-                            },
-                            enabled = !loading && cookieJson.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(Words.SignInWithCookiesJson.text)
-                        }
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                        Text(
-                            Words.ExperimentalSignInWarning.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        // На горизонтальном экране QR уже показан рядом со ссылкой.
-                        if (!landscape) {
-                            qrLink?.let { link ->
-                                Text(
-                                    Words.QrLinkCodeHint.text,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                QrCodeImage(link, size = 160.dp)
-                                Spacer(Modifier.height(18.dp))
-                            }
-                        }
-                        Text(
-                            Words.SignInOnTheMeshWebsite.text,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            Words.SignInAtSchoolMosRuThisWindow.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        GlassOutlinedButton(
-                            onClick = {
-                                experimental = false
-                                webLogin.launch(Intent(context, SchoolLoginActivity::class.java))
-                            },
-                            enabled = !loading,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(Words.OpenSchoolMosRu.text)
-                        }
-                        Spacer(Modifier.height(20.dp))
-                        Text(
-                            Words.EnterATokenManually.text,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = Words.Open(url),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            }
-                        )
-                        Text(
-                            Words.CopyTheTokenFromThePageAndPaste.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = tokenInput,
-                            onValueChange = { tokenInput = it },
-                            label = { Text(Words.MeshToken.text) },
-                            modifier = Modifier.fillMaxWidth(),
-                            minLines = 3
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        GlassButton(
-                            onClick = {
-                                experimental = false
-                                onLogin(tokenInput)
-                            },
-                            enabled = !loading && tokenInput.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (loading) LoadingIndicator(modifier = Modifier.size(20.dp))
-                            else Text(Words.SignInWithToken.text)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { experimental = false }) {
-                    Text(Words.Close.text)
-                }
-            }
-        )
-    }
 }

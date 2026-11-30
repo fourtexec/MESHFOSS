@@ -1,3 +1,5 @@
+telemetry: off
+
 extends:
   - recommended
 

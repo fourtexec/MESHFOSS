@@ -51,6 +51,7 @@ class SessionStore(
     private var encrypted: Boolean = false
     private val session: SharedPreferences = createSessionPrefs(appContext)
     private val cache: SharedPreferences = appContext.getSharedPreferences(CACHE_FILE + suffix, Context.MODE_PRIVATE)
+    internal val diary by lazy { DiaryPreferences(appContext.getSharedPreferences("diary_preferences" + suffix, Context.MODE_PRIVATE)) }
     private val settings: SharedPreferences = appContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
 
     private fun createSessionPrefs(context: Context): SharedPreferences {
@@ -201,9 +202,49 @@ class SessionStore(
         }.apply()
     }
 
+    var markAlertsEnabled: Boolean
+        get() = cache.getBoolean("mark_alerts", false)
+        set(value) {
+            val edit = cache.edit().putBoolean("mark_alerts", value)
+            if (!value) cache.all.keys.filter { it.startsWith("seen_marks_") }.forEach { edit.remove(it) }
+            edit.apply()
+        }
+
+    internal var alertOptions: MarkAlertOptions
+        get() = MarkAlertOptions(
+            newGrade = cache.getBoolean("alerts_new", true), changed = cache.getBoolean("alerts_changed", true),
+            points = cache.getBoolean("alerts_points", true), deadlines = cache.getBoolean("alerts_deadlines", false),
+            finals = cache.getBoolean("alerts_finals", false), birthdays = cache.getBoolean("alerts_birthdays", false),
+            quiet = cache.getBoolean("alerts_quiet", true), minutes = cache.getInt("alerts_minutes", 30).coerceIn(15, 1440),
+            values = cache.getString("alerts_values", "1,2,3,4,5").orEmpty().split(",").mapNotNull(String::toIntOrNull).toSet()
+        )
+        set(options) {
+            cache.edit().putBoolean("alerts_new", options.newGrade).putBoolean("alerts_changed", options.changed)
+                .putBoolean("alerts_points", options.points).putBoolean("alerts_deadlines", options.deadlines)
+                .putBoolean("alerts_finals", options.finals).putBoolean("alerts_birthdays", options.birthdays)
+                .putBoolean("alerts_quiet", options.quiet).putInt("alerts_minutes", options.minutes.coerceIn(15, 1440))
+                .putString("alerts_values", options.values.sorted().joinToString(",")).apply()
+        }
+
+    fun markHistory(student: String): List<String>? =
+        cache.getString("seen_marks_$student", null)?.split(',')?.filter { it.isNotEmpty() }
+
+    fun saveMarkHistory(student: String, fingerprints: List<String>) {
+        cache.edit().putString("seen_marks_$student", fingerprints.joinToString(",")).apply()
+    }
+
+    val offlineDiary by lazy { OfflineDiary(appContext.cacheDir.resolve("diary" + suffix)) { studentId } }
+
+    fun clearStudentData() {
+        diary.clear()
+        offlineDiary.clear()
+        cache.edit().clear().apply()
+        mosIdSession = null
+    }
+
     fun clear() {
+        clearStudentData()
         session.edit().clear().apply()
-        cache.edit().remove(KEY_WIDGET_SNAPSHOT).apply()
     }
 
     // --------------------------------------------------------------- виджет --
