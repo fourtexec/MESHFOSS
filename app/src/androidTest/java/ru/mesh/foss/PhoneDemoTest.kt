@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Before
@@ -222,6 +224,12 @@ class PhoneDemoTest {
         ui.onNode(result).performScrollTo().assertIsDisplayed().performClick()
         destination("services")
         data("Робототехника")
+        ui.waitUntil("Клавиатура скрыта после перехода к кружкам", timeoutMillis = 10_000) {
+            ui.runOnIdle {
+                ViewCompat.getRootWindowInsets(ui.activity.window.decorView)
+                    ?.isVisible(WindowInsetsCompat.Type.ime()) == false
+            }
+        }
         back()
         destination("search")
     }

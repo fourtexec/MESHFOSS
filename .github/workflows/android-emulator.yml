@@ -91,6 +91,24 @@ jobs:
             adb shell settings put system user_rotation 0
             ./gradlew --no-daemon :app:connectedDebugAndroidTest
 
+      - name: Show failing instrumentation scenarios
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import xml.etree.ElementTree as ET
+
+          base = pathlib.Path("app/build/outputs/androidTest-results/connected")
+          for report in sorted(base.rglob("*.xml")):
+              for case in ET.parse(report).iter("testcase"):
+                  if case.find("failure") is None and case.find("error") is None:
+                      continue
+                  name = case.get("name", "")
+                  if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                      print("Failed instrumentation test:", name)
+          PY
+
       - name: Upload instrumentation results
         if: always()
         uses: actions/upload-artifact@v4

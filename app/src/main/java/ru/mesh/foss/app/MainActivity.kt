@@ -56,6 +56,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -543,8 +545,12 @@ fun MainScaffold(
         scheduleDate = scheduleDate,
     )
 
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     fun navigateTo(next: NavState) {
         if (next == currentState()) return
+        focus.clearFocus(force = true)
+        keyboard?.hide()
         MeshLog.log("NAV", "${currentTab} -> ${next.tab}")
         backStack.add(currentState())
         currentTab = next.tab
