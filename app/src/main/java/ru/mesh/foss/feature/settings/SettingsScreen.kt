@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit) {
+fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit, openBuildInfo: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var markAlerts by remember(store) { mutableStateOf(store.markAlertsEnabled && MarkAlertsWorker.permitted(context)) }
@@ -213,7 +213,7 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         ExpressiveAppearanceSettings()
                     }
                     "app" -> {
-                        AboutApp()
+                        AboutApp(openBuildInfo)
                         Spacer(Modifier.height(8.dp))
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {

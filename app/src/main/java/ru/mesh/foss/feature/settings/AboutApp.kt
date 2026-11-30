@@ -33,8 +33,8 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import ru.mesh.foss.BuildConfig
 import ru.mesh.foss.core.VersionTaps
 import ru.mesh.foss.core.Words
@@ -48,9 +48,8 @@ import kotlin.math.sin
 internal val VersionRowTapCount = SemanticsPropertyKey<Int>("VersionRowTapCount")
 
 @Composable
-internal fun AboutApp() {
+internal fun AboutApp(open: () -> Unit) {
     var taps by remember { mutableStateOf(VersionTaps()) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
     val links = LocalUriHandler.current
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -60,8 +59,9 @@ internal fun AboutApp() {
                     .testTag("build-version")
                     .then(if (BuildConfig.DEBUG) Modifier.semantics { this[VersionRowTapCount] = taps.count } else Modifier)
                     .clickable(role = Role.Button) {
-                        taps = taps.next()
-                        if (taps.count == 0) expanded = true
+                        val next = taps.next()
+                        taps = next
+                        if (next.count == 0) open()
                     }
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart
@@ -78,7 +78,18 @@ internal fun AboutApp() {
             )
         }
     }
-    if (expanded) VersionArtwork { expanded = false }
+}
+
+@Composable
+internal fun BuildInformationHost(content: @Composable (open: () -> Unit) -> Unit) {
+    var showing by rememberSaveable { mutableStateOf(false) }
+    val state = rememberSaveableStateHolder()
+    if (showing) {
+        BackHandler { showing = false }
+        VersionArtwork { showing = false }
+    } else {
+        state.SaveableStateProvider("diary") { content { showing = true } }
+    }
 }
 
 @Composable
@@ -93,93 +104,91 @@ private fun VersionArtwork(close: () -> Unit) {
     )
     val colors = MaterialTheme.colorScheme
     val pigments = listOf(colors.primary, colors.tertiary, colors.secondary)
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().testTag("build-artwork").background(colors.surfaceContainerLowest), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()
-                .semantics { contentDescription = "MESHFOSS" }
-                .clickable(role = Role.Button, onClickLabel = Words.ChangeColors.text) { position++ }) {
-                val r = size.minDimension * 0.39f
-                val step = floor(phase).toInt()
-                fun ink(offset: Int) = lerp(pigments[(step + offset) % pigments.size],
-                    pigments[(step + offset + 1) % pigments.size], phase - step)
-                val accent = ink(0)
-                val paper = colors.surfaceContainerLowest
-                drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.19f), Color.Transparent), center, r * 2f))
-                val grid = 24.dp.toPx()
-                var x = center.x % grid
-                while (x <= size.width) {
-                    var y = center.y % grid
-                    while (y <= size.height) {
-                        drawCircle(colors.onSurface.copy(alpha = 0.13f), 0.8.dp.toPx(), Offset(x, y))
-                        y += grid
-                    }
-                    x += grid
+    Box(Modifier.fillMaxSize().testTag("build-artwork").background(colors.surfaceContainerLowest), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()
+            .semantics { contentDescription = "MESHFOSS" }
+            .clickable(role = Role.Button, onClickLabel = Words.ChangeColors.text) { position++ }) {
+            val r = size.minDimension * 0.39f
+            val step = floor(phase).toInt()
+            fun ink(offset: Int) = lerp(pigments[(step + offset) % pigments.size],
+                pigments[(step + offset + 1) % pigments.size], phase - step)
+            val accent = ink(0)
+            val paper = colors.surfaceContainerLowest
+            drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.19f), Color.Transparent), center, r * 2f))
+            val grid = 24.dp.toPx()
+            var x = center.x % grid
+            while (x <= size.width) {
+                var y = center.y % grid
+                while (y <= size.height) {
+                    drawCircle(colors.onSurface.copy(alpha = 0.13f), 0.8.dp.toPx(), Offset(x, y))
+                    y += grid
                 }
-                translate(center.x, center.y) {
-                    fun orbit(angle: Double, distance: Float) = Offset(
-                        cos(angle).toFloat() * distance, sin(angle).toFloat() * distance)
-                    for (ring in 0..1) {
-                        drawCircle(accent.copy(alpha = 0.25f), r * (1.01f + ring * 0.12f),
-                            Offset.Zero, style = Stroke(width = 1.dp.toPx()))
-                    }
-                    repeat(10) { i ->
-                        val angle = (i * 36 + phase * 14) * PI / 180
-                        val point = orbit(angle, r * if (i % 2 == 0) 1.13f else 1.01f)
-                        if (i % 3 == 0) drawSpark(point, r * 0.052f, ink(i % 3))
-                        else drawCircle(ink(i % 3), r * 0.023f, point)
-                    }
-                    // Three solid, independently turning layers give the print its folded edges.
-                    for (layer in 0..2) {
-                        val radius = r * (0.94f - 0.14f * layer)
-                        val path = Path()
-                        for (i in 0..240) {
-                            val angle = i * 2 * PI / 240
-                            val ripple = cos(8 * angle + phase * (if (layer % 2 == 0) 1.0 else -1.0) + layer * 1.9)
-                            val point = orbit(angle, radius * (0.89f + 0.11f * ripple.toFloat()))
-                            if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-                        }
-                        path.close()
-                        val tone = when (layer) {
-                            0 -> lerp(paper, accent, 0.42f)
-                            1 -> ink(1)
-                            else -> accent
-                        }
-                        drawPath(path, tone)
-                        drawPath(path, paper.copy(alpha = 0.36f), style = Stroke(1.dp.toPx()))
-                    }
-                    rotate(-7f + 5f * sin(phase).toFloat(), Offset.Zero) {
-                        // A little open exercise book at the centre.
-                        for (side in listOf(-1f, 1f)) {
-                            val w = r * side
-                            val page = Path().apply {
-                                moveTo(0f, -r * 0.16f)
-                                quadraticBezierTo(w * 0.14f, -r * 0.27f, w * 0.33f, -r * 0.21f)
-                                lineTo(w * 0.33f, r * 0.18f)
-                                quadraticBezierTo(w * 0.13f, r * 0.12f, 0f, r * 0.23f)
-                                close()
-                            }
-                            drawPath(page, if (side > 0) paper else lerp(paper, accent, 0.16f))
-                            repeat(3) { line ->
-                                val y = (-0.10f + line * 0.075f) * r
-                                val rule = Path().apply {
-                                    moveTo(w * 0.07f, y)
-                                    quadraticBezierTo(w * 0.15f, y - 0.05f * r, w * 0.26f, y - 0.035f * r)
-                                }
-                                drawPath(rule, accent.copy(alpha = 0.65f), style = Stroke(r * 0.012f))
-                            }
-                        }
-                    }
-                    drawSpark(Offset(r * 0.26f, -r * 0.37f), r * 0.065f, paper)
+                x += grid
+            }
+            translate(center.x, center.y) {
+                fun orbit(angle: Double, distance: Float) = Offset(
+                    cos(angle).toFloat() * distance, sin(angle).toFloat() * distance)
+                for (ring in 0..1) {
+                    drawCircle(accent.copy(alpha = 0.25f), r * (1.01f + ring * 0.12f),
+                        Offset.Zero, style = Stroke(width = 1.dp.toPx()))
                 }
+                repeat(10) { i ->
+                    val angle = (i * 36 + phase * 14) * PI / 180
+                    val point = orbit(angle, r * if (i % 2 == 0) 1.13f else 1.01f)
+                    if (i % 3 == 0) drawSpark(point, r * 0.052f, ink(i % 3))
+                    else drawCircle(ink(i % 3), r * 0.023f, point)
+                }
+                // Three solid, independently turning layers give the print its folded edges.
+                for (layer in 0..2) {
+                    val radius = r * (0.94f - 0.14f * layer)
+                    val path = Path()
+                    for (i in 0..240) {
+                        val angle = i * 2 * PI / 240
+                        val ripple = cos(8 * angle + phase * (if (layer % 2 == 0) 1.0 else -1.0) + layer * 1.9)
+                        val point = orbit(angle, radius * (0.89f + 0.11f * ripple.toFloat()))
+                        if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                    }
+                    path.close()
+                    val tone = when (layer) {
+                        0 -> lerp(paper, accent, 0.42f)
+                        1 -> ink(1)
+                        else -> accent
+                    }
+                    drawPath(path, tone)
+                    drawPath(path, paper.copy(alpha = 0.36f), style = Stroke(1.dp.toPx()))
+                }
+                rotate(-7f + 5f * sin(phase).toFloat(), Offset.Zero) {
+                    // A little open exercise book at the centre.
+                    for (side in listOf(-1f, 1f)) {
+                        val w = r * side
+                        val page = Path().apply {
+                            moveTo(0f, -r * 0.16f)
+                            quadraticBezierTo(w * 0.14f, -r * 0.27f, w * 0.33f, -r * 0.21f)
+                            lineTo(w * 0.33f, r * 0.18f)
+                            quadraticBezierTo(w * 0.13f, r * 0.12f, 0f, r * 0.23f)
+                            close()
+                        }
+                        drawPath(page, if (side > 0) paper else lerp(paper, accent, 0.16f))
+                        repeat(3) { line ->
+                            val y = (-0.10f + line * 0.075f) * r
+                            val rule = Path().apply {
+                                moveTo(w * 0.07f, y)
+                                quadraticBezierTo(w * 0.15f, y - 0.05f * r, w * 0.26f, y - 0.035f * r)
+                            }
+                            drawPath(rule, accent.copy(alpha = 0.65f), style = Stroke(r * 0.012f))
+                        }
+                    }
+                }
+                drawSpark(Offset(r * 0.26f, -r * 0.37f), r * 0.065f, paper)
             }
-            TextButton(onClick = close, shape = CircleShape,
-                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
-                Text(Words.Close.text)
-            }
-            Text(BuildConfig.VERSION_NAME.substringBefore('-'),
-                modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp),
-                style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
         }
+        TextButton(onClick = close, shape = CircleShape,
+            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
+            Text(Words.Close.text)
+        }
+        Text(BuildConfig.VERSION_NAME.substringBefore('-'),
+            modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp),
+            style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
     }
 }
 

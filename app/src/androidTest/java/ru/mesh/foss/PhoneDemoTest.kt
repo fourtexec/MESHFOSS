@@ -291,9 +291,17 @@ class PhoneDemoTest {
                 SemanticsProperties.TestTag in node.config && node.config[SemanticsProperties.TestTag].startsWith("nav-") &&
                     node.boundsInRoot.contains(touchBounds.center)
             }
+            val rowNodes = ui.onAllNodes(hasTestTag("build-version"), useUnmergedTree = true).fetchSemanticsNodes()
+            val count = rowNodes.mapNotNull { node ->
+                if (VersionRowTapCount in node.config) node.config[VersionRowTapCount] else null
+            }
+            val active = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+            val androidClose = active?.findAccessibilityNodeInfosByText(Words.Close.text)
+                .orEmpty().any { it.text?.toString() == Words.Close.text }
             throw AssertionError("Version row=$touchBounds, dockOverlap=$dockHit, " +
                 "settings=${unmerged(hasTestTag("screen-settings"))}, close=${unmerged(hasText(Words.Close.text))}, " +
-                "dialog=${unmerged(isDialog())}, mergedPanel=${exists(panelRoot)}", error)
+                "dialog=${unmerged(isDialog())}, mergedPanel=${exists(panelRoot)}, count=$count, " +
+                "androidClose=$androidClose, activityWindowFocus=${ui.activity.hasWindowFocus()}", error)
         }
         ui.onNode(panelRoot, useUnmergedTree = true).assertIsDisplayed()
         ui.onNode(hasText(BuildConfig.VERSION_NAME.substringBefore('-')) and hasAnyAncestor(panelRoot),
