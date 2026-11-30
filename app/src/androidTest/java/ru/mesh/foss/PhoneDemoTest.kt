@@ -30,6 +30,7 @@ import ru.mesh.foss.core.MeshCore
 import ru.mesh.foss.core.UiLanguage
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.feature.services.serviceTitles
+import ru.mesh.foss.feature.settings.VersionRowTapCount
 
 @RunWith(AndroidJUnit4::class)
 class PhoneDemoTest {
@@ -113,12 +114,28 @@ class PhoneDemoTest {
                 event.recycle()
             }
         }
+        val tag = hasTestTag("build-version")
+        val atStart = SemanticsMatcher.expectValue(VersionRowTapCount, 0)
+        ui.onNode(tag and atStart, useUnmergedTree = true).assertExists()
         repeat(7) { index ->
             val down = SystemClock.uptimeMillis()
             deliver(down, MotionEvent.ACTION_DOWN)
             SystemClock.sleep(65)
             deliver(down, MotionEvent.ACTION_UP)
-            if (index < 6) SystemClock.sleep(90)
+            if (index < 6) {
+                val next = index + 1
+                val expected = tag and SemanticsMatcher.expectValue(VersionRowTapCount, next)
+                try {
+                    ui.waitUntil(timeoutMillis = 3_000) {
+                        ui.onAllNodes(expected, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                } catch (error: ComposeTimeoutException) {
+                    val config = ui.onAllNodes(tag, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.config
+                    val actual = if (config != null && VersionRowTapCount in config) config[VersionRowTapCount] else null
+                    throw AssertionError("Physical tap #$next at screen ($x, $y), counter=$actual", error)
+                }
+                SystemClock.sleep(90)
+            }
         }
         ui.waitForIdle()
     }

@@ -1,24 +1,26 @@
 package ru.mesh.foss
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import ru.mesh.foss.core.VersionTaps
 
 class VersionTapsTest {
-    @Test fun triggersOnceOnTheSeventhTap() {
-        val taps = VersionTaps()
-        for (i in 0 until 6) assertFalse(taps.tap(i * 700L))
-        assertTrue(taps.tap(4200L))
-        assertFalse(taps.tap(4210L))
+    @Test fun startsFreshAndRepeatsAfterSevenTaps() {
+        var row = VersionTaps()
+        assertEquals(0, row.count)
+        repeat(2) {
+            for (count in 1..6) {
+                row = row.next()
+                assertEquals(count, row.count)
+            }
+            row = row.next()
+            assertEquals(0, row.count)
+        }
     }
 
-    @Test fun pausesAndBackwardsTimestampsStartANewSequence() {
-        for (restart in listOf(1601L, 400L)) {
-            val taps = VersionTaps()
-            for (i in 0 until 6) assertFalse(taps.tap(400L + i * 100L))
-            for (i in 0 until 6) assertFalse(taps.tap(restart + i * 100L))
-            assertTrue(taps.tap(restart + 600L))
-        }
+    @Test fun aNewVisitHasItsOwnCount() {
+        val firstVisit = VersionTaps().next().next()
+        assertEquals(0, VersionTaps().count)
+        assertEquals(2, firstVisit.count)
     }
 }
