@@ -589,11 +589,12 @@ class MeshClient(
         return all.filter { (it.studentId == null || it.studentId == studentId) && it.date.orEmpty().take(10) in from..to }
     }
 
-    fun getWeekScheduleDays(person: String, from: String, to: String, hideExtra: Boolean): Set<String> {
-        val events = execute({ api().calendarWeek(person, from, to, "PLAN,AE,EC,PROF",
+    fun getWeekSchedule(person: String, from: String, to: String): List<CalendarSlot> =
+        execute({ api().calendarWeek(person, from, to, "PLAN,AE,EC,PROF",
             mobileHeaders() + ("X-Mes-Role" to "STUDENT")) }, "eventcalendar/events").events.orEmpty()
-        return schoolDays(events, hideExtra)
-    }
+
+    fun getWeekScheduleDays(person: String, from: String, to: String, hideExtra: Boolean): Set<String> =
+        schoolDays(getWeekSchedule(person, from, to), hideExtra)
 
     private fun mobilePortfolioHeaders() = mobileHeaders() + ("Cookie" to "aupd_current_role=4:2")
 
@@ -621,13 +622,20 @@ class MeshClient(
             mobileHeaders(legacyToken = true)) }, "avatars", retryOn401 = false)
     }
 
-    fun getAvatarImage(raw: String) = getSchoolImage(raw)
+    private val giftMediaApi by lazy {
+        createService(http.newBuilder().followRedirects(false).followSslRedirects(false).build())
+    }
 
-    fun getSchoolImage(raw: String): ResponseBody {
+    fun getAvatarImage(raw: String) = getSchoolImage(raw, api())
+
+    // Reward artwork is public. Do not follow redirects or attach session headers.
+    fun getSchoolImage(raw: String) = getSchoolImage(raw, giftMediaApi)
+
+    private fun getSchoolImage(raw: String, service: MeshApiService): ResponseBody {
         val url = raw.toHttpUrlOrNull()
         require(url != null && url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
             (url.host == "mos.ru" || url.host.endsWith(".mos.ru")))
-        return execute({ api().avatarImage(url.toString()) }, "school/image", retryOn401 = false)
+        return execute({ service.avatarImage(url.toString()) }, "school/image", retryOn401 = false)
     }
 
     fun getStudentCardQr(student: String) =

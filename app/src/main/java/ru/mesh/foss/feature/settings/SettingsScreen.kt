@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-internal fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit, buildInfo: MutableState<VersionTaps>) {
+internal fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit, buildInfo: MutableState<VersionTaps>, activeStudentId: String? = store.studentId) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var markAlerts by remember(store) { mutableStateOf(store.markAlertsEnabled && MarkAlertsWorker.permitted(context)) }
@@ -239,7 +239,7 @@ internal fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JS
                                     }
                                 }
                                 if (markAlerts && !client.previewMode) NotificationSettings(store)
-                                ru.mesh.foss.feature.schedule.SchedulePreferences(prefs)
+                                ru.mesh.foss.feature.schedule.SchedulePreferences(prefs, store.diary, activeStudentId)
                                 SyncSettings(prefs)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),

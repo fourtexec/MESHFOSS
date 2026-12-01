@@ -91,6 +91,7 @@ data class StarReceipt(
     @SerializedName("to") val recipient: StarPerson?,
     @SerializedName("purchasedAt") val date: String?,
     @SerializedName("imageUrl") val image: String? = null,
+    @SerializedName("animationUrl") val animation: String? = null,
 ) {
     fun visiblePerson(sent: Boolean) = if (sent) recipient?.name else sender?.name?.takeIf { mode == "PUBLIC" }
 }

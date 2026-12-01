@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_college_mode">College timetable</string>
+    <string name="schedule_pairs">Class blocks today: %1$d</string>
+    <string name="schedule_second_pair">Starts with the second block</string>
+    <string name="schedule_third_pair">Starts with the third block</string>
+    <string name="schedule_fourth_pair">Starts with the fourth block or later</string>
+    <string name="schedule_location">Venue</string>
+</resources>

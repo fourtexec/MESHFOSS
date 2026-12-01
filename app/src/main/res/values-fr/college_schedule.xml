@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_college_mode">Emploi du temps professionnel</string>
+    <string name="schedule_pairs">Blocs de cours : %1$d</string>
+    <string name="schedule_second_pair">Début au deuxième bloc</string>
+    <string name="schedule_third_pair">Début au troisième bloc</string>
+    <string name="schedule_fourth_pair">Début au quatrième bloc ou plus tard</string>
+    <string name="schedule_location">Lieu</string>
+</resources>

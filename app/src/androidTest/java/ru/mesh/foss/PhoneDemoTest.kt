@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -155,15 +156,36 @@ class PhoneDemoTest {
         visible(row)
     }
 
+    /** The CI phone has networking disabled and this test has opened the synthetic diary. */
+    private fun captureDemoScreen(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("captureDemoScreens") != "true") return
+        val resolver = ui.activity.contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MESHFOSS-preview")
+        }
+        val uri = requireNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+        val image = ui.onRoot().captureToImage().asAndroidBitmap()
+        requireNotNull(resolver.openOutputStream(uri)).use { output ->
+            check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output))
+        }
+    }
+
     @Test fun diaryShortcutsOpenGradesAndGiftCatalogue() {
+        await(hasTestTag("dashboard-shortcut-marks"))
+        captureDemoScreen("diary")
         visible(hasTestTag("dashboard-shortcut-marks")).performClick()
         destination("marks")
         data(Words.ByDate.text)
+        captureDemoScreen("marks")
         back()
         destination("dashboard")
         visible(hasTestTag("dashboard-shortcut-gifts")).performClick()
         destination("services")
         data(Words.GiftStore.text)
+        await(hasText("Звезда"))
+        captureDemoScreen("gifts")
     }
 
     @Test fun dayCardOpensScheduleForTheChosenDay() {
@@ -197,10 +219,15 @@ class PhoneDemoTest {
 
     @Test fun dashboardDayButtonsFitSideBySideAfterSelectionChanges() {
         val days = listOf("dashboard-day-prev" to Words.Today.text, "dashboard-day-next" to Words.Tomorrow.text)
-        for ((tag, _) in days) {
-            ui.onNodeWithTag(tag).performTouchInput { click(center) }
+        for (tag in listOf(days.last().first, days.first().first, days.last().first)) {
+            visible(hasTestTag(tag)).performTouchInput { click(center) }
             ui.onNodeWithTag(tag).assertIsSelected()
             ui.assertConnectedControls("dashboard", listOf(days))
+            val screenBounds = ui.onNodeWithTag("screen-dashboard").fetchSemanticsNode().boundsInRoot
+            val left = ui.onNodeWithTag(days.first().first).fetchSemanticsNode().boundsInRoot.left
+            val right = ui.onNodeWithTag(days.last().first).fetchSemanticsNode().boundsInRoot.right
+            org.junit.Assert.assertEquals("Day selector horizontal insets", left - screenBounds.left,
+                screenBounds.right - right, 1f)
         }
     }
 
@@ -408,7 +435,11 @@ class PhoneDemoTest {
         open("services")
         clickText(serviceTitles().toMap().getValue("GIFTS"))
         data("★ 90")
-        clickText(Words.StarSend.text)
+        visible(hasContentDescription("${Words.StarViewGift.text} · Звезда")).performClick()
+        if (android.os.Build.VERSION.SDK_INT >= 28) visible(hasTestTag("gift-art-animation"))
+        clickText(Words.Close.text)
+        data("★ 90")
+        visible(hasTestTag("gift-buy-demo-star")).assertIsEnabled().performClick()
         clickText(Words.StarSelf.text)
         data("${Words.StarBalance.text}   90 → 80 ★")
         clickText(Words.Cancel.text)

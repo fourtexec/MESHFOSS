@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_college_mode">Horario de formación profesional</string>
+    <string name="schedule_pairs">Bloques de clase: %1$d</string>
+    <string name="schedule_second_pair">Empieza en el segundo bloque</string>
+    <string name="schedule_third_pair">Empieza en el tercer bloque</string>
+    <string name="schedule_fourth_pair">Empieza en el cuarto bloque o después</string>
+    <string name="schedule_location">Lugar</string>
+</resources>

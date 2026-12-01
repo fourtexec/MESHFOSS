@@ -46,13 +46,21 @@ fun ScheduleScreen(
     val prefs = remember(context) { context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE) }
     val compact = prefs.getBoolean(ScheduleOption.COMPACT.key, false)
     val hideExtra = prefs.getBoolean(ScheduleOption.HIDE_EXTRA.key, false)
+    val college = store.diary.collegeSchedule(studentId)
     val hideEmpty = prefs.getBoolean(ScheduleOption.HIDE_EMPTY.key, false)
     var loading by remember { mutableStateOf(studentId != null) }
     // Обновление свайпом «потянуть»: список остаётся, крутится индикатор.
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var lessons by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedDate by remember(initialDate) { mutableStateOf(initialDate ?: MeshCore.today()) }
+    var schoolLessons by remember(client, studentId, selectedDate) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    val clubs = remember(store, client, studentId, hideExtra) {
+        if (studentId.isNullOrBlank() || hideExtra) emptyList() else store.localClubs.read(studentId, client.previewMode)
+    }
+    val personalLessons = remember(clubs, selectedDate) { localClubLessons(clubs, selectedDate) }
+    val lessons = remember(schoolLessons, personalLessons) {
+        if (personalLessons.isEmpty()) schoolLessons else (schoolLessons + personalLessons).sortedBy { it.optString("begin") }
+    }
     var selectedLesson by remember(studentId, selectedDate) { mutableStateOf<JSONObject?>(null) }
     var selectedMarkId by remember { mutableStateOf<String?>(null) }
     val effectivePersonId = personId?.takeIf { it.isNotBlank() } ?: store.personId
@@ -68,7 +76,7 @@ fun ScheduleScreen(
         error = null
         try {
             val arr = withContext(Dispatchers.IO) { client.getSchedule(studentId, selectedDate) }
-            lessons = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { visibleScheduleSource(it.optString("source"), hideExtra) }
+            schoolLessons = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { visibleScheduleSource(it.optString("source"), hideExtra) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -99,19 +107,33 @@ fun ScheduleScreen(
             val monday = MeshCore.addDays(selectedDate, -((weekday + 5) % 7))
             (0..6).map { MeshCore.addDays(monday, it) }
         }
-        var availableDays by remember(client, effectivePersonId, week.first(), hideExtra, hideEmpty) { mutableStateOf<Set<String>?>(null) }
-        LaunchedEffect(client, effectivePersonId, week.first(), hideExtra, hideEmpty, reload, LocalDiaryRefresh.current) {
-            if (hideEmpty && !effectivePersonId.isNullOrBlank()) {
+        var weekEvents by remember(client, effectivePersonId, week.first()) {
+            mutableStateOf<List<ru.mesh.foss.data.model.CalendarSlot>?>(null)
+        }
+        LaunchedEffect(client, effectivePersonId, week.first(), college, hideEmpty, reload, LocalDiaryRefresh.current) {
+            if ((hideEmpty || college) && !effectivePersonId.isNullOrBlank()) {
                 try {
-                    availableDays = withContext(Dispatchers.IO) { client.getWeekScheduleDays(effectivePersonId, week.first(), week.last(), hideExtra) }
+                    weekEvents = withContext(Dispatchers.IO) { client.getWeekSchedule(effectivePersonId, week.first(), week.last()) }
                 } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { availableDays = null }
+                catch (_: Exception) { weekEvents = null }
             }
         }
+        val availableDays = remember(hideEmpty, hideExtra, weekEvents) {
+            if (hideEmpty) weekEvents?.let { schoolDays(it, hideExtra) } else null
+        }
+        val badges = remember(college, weekEvents) { if (college) collegeWeek(weekEvents.orEmpty()) else emptyMap() }
+        val dayBadge = remember(college, schoolLessons) {
+            if (!college || schoolLessons.isEmpty()) null else collegeDay(schoolLessons.map {
+                CollegePeriodSlot(it.optString("subject"), it.optString("begin"), it.optString("end"),
+                    it.optString("source"), it.optBoolean("isCancelled"))
+            })
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            week.filter { availableDays?.contains(it) != false }.forEach { day ->
+            week.filter { day -> availableDays?.contains(day) != false || clubs.any { it.occursOn(day) } }.forEach { day ->
                 GlassFilterChip(day == selectedDate, { selectedDate = day }, {
-                    Text(java.text.SimpleDateFormat("EE d", UiLanguage.locale).format(MeshCore.parseIso(day).time))
+                    val label = java.text.SimpleDateFormat("EE d", UiLanguage.locale).format(MeshCore.parseIso(day).time)
+                    if (college) CollegeDayLabel(label, day == week.first(), if (day == selectedDate) dayBadge ?: badges[day] else badges[day])
+                    else Text(label)
                 })
             }
         }
@@ -127,10 +149,10 @@ fun ScheduleScreen(
                     }
                 }
             }
-            loading && !refreshing -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            loading && !refreshing && personalLessons.isEmpty() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ExpressiveLoading()
             }
-            error != null -> {
+            error != null && personalLessons.isEmpty() -> {
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(8.dp))
@@ -150,6 +172,14 @@ fun ScheduleScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
                 ) {
+                if (error != null) item {
+                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    TextButton({ reload++ }) { Text(Words.Retry.text) }
+                }
+                if (dayBadge != null && dayBadge.pairs > 0) item {
+                    Text(collegeDayDescription(dayBadge), Modifier.padding(vertical = 6.dp),
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
                 items(lessons.filter { it.optString("subject").let { s -> s.isNotBlank() && s != "—" } }) { lesson ->
                     val begin = lesson.optString("begin").takeIf { it.isNotBlank() && it != "null" }
                     val end = lesson.optString("end").takeIf { it.isNotBlank() && it != "null" }
@@ -210,6 +240,7 @@ fun ScheduleScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val details = listOfNotNull(
+                                    Words.LocalClubLabel.text.takeIf { lesson.optString("source") == "LOCAL_CLUB" },
                                     room.takeIf { it.isNotBlank() },
                                     teacher.takeIf { it.isNotBlank() }
                                 ).joinToString(" · ")
@@ -280,7 +311,7 @@ fun ScheduleScreen(
     }
 
     selectedLesson?.let { lesson ->
-        LessonSheet(lesson, client, studentId, effectivePersonId, onMark = { selectedMarkId = it }, onDismiss = { selectedLesson = null })
+        LessonSheet(lesson, client, studentId, effectivePersonId, college, onMark = { selectedMarkId = it }, onDismiss = { selectedLesson = null })
     }
 
     selectedMarkId?.let { id ->
@@ -296,7 +327,7 @@ fun ScheduleScreen(
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun LessonSheet(lesson: JSONObject, client: MeshClient, studentId: String?, personId: String?, onMark: (String) -> Unit, onDismiss: () -> Unit) {
+private fun LessonSheet(lesson: JSONObject, client: MeshClient, studentId: String?, personId: String?, college: Boolean, onMark: (String) -> Unit, onDismiss: () -> Unit) {
     val id = lesson.optString("lessonId").toLongOrNull()
     var details by remember(lesson) { mutableStateOf<ru.mesh.foss.data.model.LessonDetails?>(null) }
     var error by remember(lesson) { mutableStateOf<String?>(null) }
@@ -322,6 +353,7 @@ private fun LessonSheet(lesson: JSONObject, client: MeshClient, studentId: Strin
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(lesson.optString("subject"), style = MaterialTheme.typography.headlineSmall)
             listOf("room", "teacher", "homework").map { lesson.optString(it) }.filter { it.isNotBlank() }.forEach { Text(it) }
+            if (college) collegeBuilding(details?.building, lesson.optString("building"))?.let { CollegeLocation(it) }
             if (loading) ExpressiveLoading()
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)

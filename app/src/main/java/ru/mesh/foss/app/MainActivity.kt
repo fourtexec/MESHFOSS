@@ -829,7 +829,7 @@ fun MainScaffold(
                 Box(Modifier.fillMaxSize().testTag("screen-$tab")) {
                 when (tab) {
                     "dashboard", "search" -> diaryState.SaveableStateProvider(tab) {
-                        DashboardScreen(client, studentId,
+                        DashboardScreen(client, store, studentId,
                         studentName = MeshCore.asString(activeChild?.opt("shortName")),
                         className = MeshCore.asString(activeChild?.opt("className")),
                         schoolName = MeshCore.asString(activeChild?.opt("schoolShort")),
@@ -888,10 +888,10 @@ fun MainScaffold(
                         client = client,
                         onAttemptOpenChanged = { olympiadAttemptOpen = it },
                     )
-                    "services" -> SchoolServicesScreen(client, studentId, personId, activeChild, serviceTarget)
+                    "services" -> SchoolServicesScreen(client, store, studentId, personId, activeChild, serviceTarget)
                     "portfolio" -> PortfolioScreen(client, personId)
                     "food" -> FoodScreen(store, client, personId)
-                    "settings" -> SettingsScreen(store, client, profile, onLogout, buildInfo)
+                    "settings" -> SettingsScreen(store, client, profile, onLogout, buildInfo, activeStudentId = studentId)
                 }
                 }
             }

@@ -180,6 +180,7 @@ data class SchoolGift(
     @SerializedName("id") val id: String? = null,
     @SerializedName("balance") val stock: Int? = null,
     @SerializedName("imageUrl") val image: String? = null,
+    @SerializedName("animationUrl") val animation: String? = null,
 )
 
 data class CollegeSchool(
@@ -207,6 +208,7 @@ data class LessonDetails(
     @SerializedName("details") val details: LessonTopic?,
     @SerializedName("marks") val marks: List<LessonGrade>? = null,
     @SerializedName("lesson_homeworks") val homeworks: List<LessonTask>?,
+    @SerializedName("building_name") val building: String? = null,
 )
 data class LessonTopic(
     @SerializedName("lesson_topic") val title: String?,

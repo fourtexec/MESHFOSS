@@ -51,6 +51,7 @@ class SessionStore(
     private var encrypted: Boolean = false
     private val session: SharedPreferences = createSessionPrefs(appContext)
     private val cache: SharedPreferences = appContext.getSharedPreferences(CACHE_FILE + suffix, Context.MODE_PRIVATE)
+    internal val localClubs by lazy { LocalClubStore(session) }
     internal val diary by lazy { DiaryPreferences(appContext.getSharedPreferences("diary_preferences" + suffix, Context.MODE_PRIVATE)) }
     private val settings: SharedPreferences = appContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
 

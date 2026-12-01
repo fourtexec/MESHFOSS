@@ -212,6 +212,9 @@ data class CalendarWeek(@SerializedName("response") val events: List<CalendarSlo
 data class CalendarSlot(
     @SerializedName("start_at") val start: String?,
     @SerializedName("source") val source: String?,
+    @SerializedName("finish_at") val finish: String? = null,
+    @SerializedName("subject_name") val subject: String? = null,
+    @SerializedName("cancelled") val cancelled: Boolean? = null,
 )
 
 data class MealClientId(@SerializedName("personId") val person: String)

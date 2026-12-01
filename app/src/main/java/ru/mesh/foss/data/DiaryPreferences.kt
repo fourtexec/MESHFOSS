@@ -8,6 +8,8 @@ internal class DiaryPreferences(private val prefs: SharedPreferences) {
     var hideDone: Boolean
         get() = prefs.getBoolean("hide_done", false)
         set(value) { prefs.edit().putBoolean("hide_done", value).apply() }
+    fun collegeSchedule(studentId: String?) = !studentId.isNullOrBlank() && prefs.getBoolean("college_schedule_$studentId", false)
+    fun setCollegeSchedule(studentId: String, value: Boolean) { prefs.edit().putBoolean("college_schedule_$studentId", value).apply() }
     var marksMode: String
         get() = prefs.getString("marks_mode", null)?.takeIf { it == "date" || it == "subject" } ?: "date"
         set(value) { prefs.edit().putString("marks_mode", value).apply() }

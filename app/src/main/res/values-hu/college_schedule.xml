@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_college_mode">Főiskolai órarend</string>
+    <string name="schedule_pairs">Órablokkok száma: %1$d</string>
+    <string name="schedule_second_pair">Kezdés a második blokkal</string>
+    <string name="schedule_third_pair">Kezdés a harmadik blokkal</string>
+    <string name="schedule_fourth_pair">Kezdés a negyedik blokkban vagy később</string>
+    <string name="schedule_location">Helyszín</string>
+</resources>

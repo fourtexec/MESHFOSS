@@ -1172,13 +1172,14 @@ object MeshCore {
                     .put("subject", subject)
                     .put("teacher", asString(teacher))
                     .put("room", room)
+                    .put("building", collegeBuilding(text(lessonObj?.opt("building_name")), text(item.opt("building_name"))))
                     .put("homework", homework)
                     .put("homeworkId", homeworkId)
                     .put("mark", asNullableDouble(mark) ?: JSONObject.NULL)
                     .put("marks", normalizedMarks)
                     .put("attendance", if (isMissed) "Н" else "")
                     .put("attendanceTone", attendanceTone)
-                    .put("isCancelled", asBool(firstDefined(lessonObj?.opt("is_cancelled"), item.opt("is_cancel"), item.opt("isCancelled"))))
+                    .put("isCancelled", asBool(firstDefined(lessonObj?.opt("is_cancelled"), item.opt("cancelled"), item.opt("is_cancel"), item.opt("isCancelled"))))
             )
         }
 

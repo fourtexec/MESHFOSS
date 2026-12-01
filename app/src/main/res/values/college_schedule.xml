@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_college_mode">Расписание колледжа</string>
+    <string name="schedule_pairs">Пар за день: %1$d</string>
+    <string name="schedule_second_pair">Ко второй паре</string>
+    <string name="schedule_third_pair">К третьей паре</string>
+    <string name="schedule_fourth_pair">К четвёртой паре или позже</string>
+    <string name="schedule_location">Место проведения</string>
+</resources>

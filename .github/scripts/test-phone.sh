@@ -8,9 +8,15 @@ adb shell wm density 320
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 
-if ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1536m :app:connectedDebugAndroidTest; then
-    exit 0
-fi
+status=0
+./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1536m -Pandroid.testInstrumentationRunnerArguments.captureDemoScreens=true :app:connectedDebugAndroidTest || status=$?
+mkdir -p "$RUNNER_TEMP/preview-screens"
+for screen in diary marks gifts; do
+    if ! adb pull "/sdcard/Pictures/MESHFOSS-preview/$screen.png" "$RUNNER_TEMP/preview-screens/$screen.png"; then
+        status=1
+    fi
+done
+if [[ "$status" == 0 ]]; then exit 0; fi
 
 # Print only exception types and project frames from the isolated CI device.
 adb logcat -b crash -d -v raw 2>/dev/null | sed -nE \

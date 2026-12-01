@@ -64,7 +64,11 @@ internal class PreviewMockInterceptor : Interceptor {
         val path = url.encodedPath
         val params = url.queryParameterNames.associateWith { name -> url.queryParameter(name).orEmpty() }
         val (status, payload) = avatarPreview.route(request) ?: stars.route(request, params, gson) ?: route(path, params)
-        val body = if (payload is ByteArray) payload.toResponseBody((if (path.endsWith(".png")) "image/png" else "application/pdf").toMediaType())
+        val body = if (payload is ByteArray) payload.toResponseBody(when {
+            path.endsWith(".png") -> "image/png"
+            path.endsWith(".webp") -> "image/webp"
+            else -> "application/pdf"
+        }.toMediaType())
             else gson.toJson(payload).toResponseBody(jsonMediaType)
         return Response.Builder()
             .request(request)

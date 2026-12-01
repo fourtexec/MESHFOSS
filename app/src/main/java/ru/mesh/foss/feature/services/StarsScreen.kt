@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import ru.mesh.foss.ui.LocalLiquidBottomPadding
 import ru.mesh.foss.ui.GlassButton
 import ru.mesh.foss.ui.GlassCard
 import ru.mesh.foss.ui.GlassTonalButton
@@ -27,6 +28,17 @@ import java.util.Calendar
 
 @Composable
 internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?, school: Long?, grade: Int?) {
+    val dock = LocalLiquidBottomPadding.current
+    // Keep checkout controls and the catalogue's scroll viewport above the floating navigation.
+    Column(Modifier.fillMaxSize().padding(bottom = dock), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CompositionLocalProvider(LocalLiquidBottomPadding provides 0.dp) {
+            StarPages(client, personId, classUid, school, grade)
+        }
+    }
+}
+
+@Composable
+private fun StarPages(client: MeshClient, personId: String, classUid: String?, school: Long?, grade: Int?) {
     var tab by rememberSaveable { mutableStateOf(Words.GiftStore) }
     var showSent by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -203,7 +215,7 @@ private fun StarHistoryView(client: MeshClient, id: Long, publicOnly: Boolean = 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    GiftArt(client, entry.image, Modifier.size(56.dp))
+                    GiftArt(client, entry.name, entry.image, entry.animation, Modifier.size(56.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(entry.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
                         entry.visiblePerson(sent)?.takeIf(String::isNotBlank)?.let { Text(it) }

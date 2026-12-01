@@ -51,6 +51,19 @@ class StarServicesTest {
         assertFalse(free("{}"))
     }
 
+    @Test fun rewardArtworkUsesThePublicSchoolHostAndThePreviewServesBothMediaTypes() {
+        val client = MeshClient(previewMode = true)
+        val star = client.getGifts().first()
+        client.getSchoolImage(requireNotNull(star.image)).use { assertEquals("image/png", it.contentType().toString()) }
+        client.getSchoolImage(requireNotNull(star.animation)).use {
+            assertEquals("image/webp", it.contentType().toString())
+            assertTrue(it.bytes().toString(Charsets.ISO_8859_1).contains("ANIM"))
+        }
+        for (invalid in listOf("https://school.mos.ru.example.org/a", "http://school.mos.ru/a", "https://u@school.mos.ru/a")) {
+            assertTrue(runCatching { client.getSchoolImage(invalid) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
     @Test fun demoModelsAwardsAndGiftPurchasesWithoutSharedState() {
         val client = MeshClient(previewMode = true)
         val pupil = client.getStarProfile(PreviewMockInterceptor.PREVIEW_PERSON_ID)

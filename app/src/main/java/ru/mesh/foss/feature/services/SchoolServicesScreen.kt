@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.mesh.foss.core.*
+import ru.mesh.foss.data.SessionStore
 import ru.mesh.foss.data.MeshClient
 import ru.mesh.foss.ui.*
 
@@ -32,7 +33,7 @@ private data class Entry(val title: String?, val details: List<String?>, val lin
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SchoolServicesScreen(client: MeshClient, studentId: String?, personId: String?, child: org.json.JSONObject?, initial: String? = null) {
+internal fun SchoolServicesScreen(client: MeshClient, store: SessionStore, studentId: String?, personId: String?, child: org.json.JSONObject?, initial: String? = null) {
     var selected by rememberSaveable(initial) { mutableStateOf(Section.entries.firstOrNull { it.name == initial } ?: Section.EVENTS) }
     var date by rememberSaveable { mutableStateOf(MeshCore.today()) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -68,7 +69,7 @@ internal fun SchoolServicesScreen(client: MeshClient, studentId: String?, person
         }
         if (selected == Section.CLUBS || selected == Section.GIFTS) {
             key(client, studentId, personId, selected) {
-                if (selected == Section.CLUBS) ClubsScreen(client, studentId)
+                if (selected == Section.CLUBS) ClubsScreen(client, store, studentId)
                 else StarsScreen(client, personId,
                     child?.optString("classUid")?.takeIf { it.isNotBlank() && it != "null" },
                     child?.optLong("globalSchoolId")?.takeIf { it > 0 } ?: child?.optLong("schoolId")?.takeIf { it > 0 },

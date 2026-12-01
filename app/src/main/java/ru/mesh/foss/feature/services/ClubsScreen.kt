@@ -8,16 +8,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ru.mesh.foss.core.Words
+import ru.mesh.foss.data.SessionStore
 import ru.mesh.foss.data.MeshClient
 import ru.mesh.foss.data.model.*
 
 @Composable
-internal fun ClubsScreen(client: MeshClient, student: String) {
-    val tabs = listOf(Words.AllItems, Words.ClubEnrolled, Words.ClubOpen, Words.ClubFree)
+internal fun ClubsScreen(client: MeshClient, store: SessionStore, student: String) {
+    val tabs = listOf(Words.AllItems, Words.ClubEnrolled, Words.LocalClubs, Words.ClubOpen, Words.ClubFree)
     var tab by rememberSaveable { mutableStateOf(Words.AllItems) }
     var input by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     SchoolChoices(tabs, tab, { it.text }) { tab = it }
+    if (tab == Words.LocalClubs) {
+        LocalClubsPanel(store.localClubs, student, client.previewMode)
+        return
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, label = { Text(Words.Clubs.text) })
         TextButton({ query = input.trim() }) { Text(Words.OlympiadSearch.text) }
