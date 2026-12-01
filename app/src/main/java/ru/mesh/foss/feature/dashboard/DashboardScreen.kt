@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -57,7 +59,8 @@ private fun loadSection(client: MeshClient, student: String?, date: String, refr
 }
 
 @Composable
-internal fun DashboardScreen(client: MeshClient, student: String?, open: (String) -> Unit,
+internal fun DashboardScreen(client: MeshClient, student: String?, studentName: String, className: String,
+                            schoolName: String, open: (String) -> Unit,
                             openSchedule: (String) -> Unit, openHomework: (HomeworkTarget) -> Unit,
                             openSubject: (String, String) -> Unit, openService: (String) -> Unit, search: Boolean) {
     var tomorrow by rememberSaveable { mutableStateOf(false) }
@@ -116,6 +119,51 @@ internal fun DashboardScreen(client: MeshClient, student: String?, open: (String
                 DiaryListRow("services", DiaryRow(name, "") { openService(id) }, 0, 1)
             }
         } else {
+            item(key = "welcome") {
+                val colors = MaterialTheme.colorScheme
+                val ink = if (LocalDesign.current == Design.LIQUID) colors.onSurface else colors.onPrimaryContainer
+                GlassCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLargeIncreased, tint = colors.primaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ShapedPainterIcon(R.drawable.ic_diary_school, colors.primary,
+                            if (LocalDesign.current == Design.LIQUID) ink else colors.onPrimary, size = 56.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val greeting = if (studentName.isBlank()) Words.DiaryWelcome.text
+                                else String.format(UiLanguage.locale, Words.DiaryGreeting.text, studentName)
+                            Text(greeting, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold, color = ink)
+                            val description = listOf(className, schoolName).filter(String::isNotBlank).joinToString(" · ")
+                            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium, color = ink)
+                        }
+                    }
+                }
+            }
+            item(key = "shortcuts") {
+                val colors = MaterialTheme.colorScheme
+                val lastMark = marks.rows?.firstOrNull { it.badge.isNotBlank() }
+                val gradeSummary = lastMark?.let { "${it.badge} · ${it.title}" } ?: Words.BySubject.text
+                val grades: @Composable (Modifier) -> Unit = { modifier ->
+                    DiaryShortcut(modifier.testTag("dashboard-shortcut-marks"), R.drawable.ic_nav_marks,
+                        NavTabs.label("marks"), gradeSummary, colors.secondaryContainer, colors.onSecondaryContainer) { open("marks") }
+                }
+                val gifts: @Composable (Modifier) -> Unit = { modifier ->
+                    DiaryShortcut(modifier.testTag("dashboard-shortcut-gifts"), R.drawable.ic_diary_gift,
+                        Words.DiaryGifts.text, Words.GiftStore.text, colors.tertiaryContainer, colors.onTertiaryContainer) { openService("GIFTS") }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth < 275.dp || LocalDensity.current.fontScale > 1.4f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            grades(Modifier.fillMaxWidth())
+                            gifts(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            grades(Modifier.weight(1f).fillMaxHeight())
+                            gifts(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                }
+            }
             item {
                 val locale = UiLanguage.locale
                 val dateLabel = remember(date, locale) { SimpleDateFormat("EEEE, d MMMM", locale)
@@ -148,13 +196,13 @@ internal fun DashboardScreen(client: MeshClient, student: String?, open: (String
                 val shape = MaterialTheme.shapes.extraLargeIncreased
                 val colors = MaterialTheme.colorScheme
                 val liquid = LocalDesign.current == Design.LIQUID
-                val ink = if (liquid) colors.onSurface else colors.onPrimaryContainer
+                val ink = colors.onSurface
                 GlassCard(Modifier.fillMaxWidth().clip(shape).testTag("dashboard-next-lesson")
                     .clickable(role = Role.Button) { if (schedule.error != null) retry++ else openSchedule(date) },
-                    shape = shape, tint = colors.primaryContainer) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(20.dp)) {
-                        val flowerSize = if (maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f) 62.dp else 92.dp
-                        Row(Modifier.fillMaxWidth().heightIn(min = 128.dp), verticalAlignment = Alignment.CenterVertically) {
+                    shape = shape, tint = colors.surfaceContainer) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+                        val flowerSize = if (maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f) 44.dp else 58.dp
+                        Row(Modifier.fillMaxWidth().heightIn(min = 90.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.clip(RoundedCornerShape(50)).background(colors.surface.copy(alpha = 0.45f))
                                     .padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,6 +254,24 @@ internal fun DashboardScreen(client: MeshClient, student: String?, open: (String
                 }
             }
             items(rows.size) { i -> DiaryListRow(key, rows[i], i, rows.size) }
+        }
+    }
+}
+
+@Composable
+private fun DiaryShortcut(modifier: Modifier, icon: Int, label: String, detail: String,
+                         container: Color, content: Color, open: () -> Unit) {
+    val ink = if (LocalDesign.current == Design.LIQUID) MaterialTheme.colorScheme.onSurface else content
+    val shape = MaterialTheme.shapes.extraLarge
+    GlassCard(modifier.clip(shape).clickable(role = Role.Button, onClick = open), shape = shape, tint = container) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = ink)
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = ink)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = ink, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

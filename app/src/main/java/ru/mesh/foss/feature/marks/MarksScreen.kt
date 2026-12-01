@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -73,7 +75,7 @@ fun MarksScreen(
     gradeLevel: Int? = null,
     onOpenSubject: (String, String) -> Unit = { _, _ -> }
 ) {
-    var mode by rememberSaveable { mutableStateOf("date") }
+    var mode by rememberSaveable(store) { mutableStateOf(store.diary.marksMode) }
     var loading by remember { mutableStateOf(false) }
     // Обновление свайпом: старый список остаётся на экране под индикатором.
     var refreshing by remember { mutableStateOf(false) }
@@ -93,18 +95,19 @@ fun MarksScreen(
     var schoolTerms by remember(client, studentId) { mutableStateOf<List<DiaryPeriod>>(emptyList()) }
     LaunchedEffect(client, studentId) {
         if (!studentId.isNullOrBlank()) try {
+            val schoolYear = MeshCore.schoolYearStart(MeshCore.today()).take(4).toInt()
             schoolTerms = withContext(Dispatchers.IO) { client.getSchoolTerms(studentId) }
                 .filter { it.vacation != true }.mapNotNull { term ->
-                    if (term.name.isNullOrBlank() || term.begin.isNullOrBlank() || term.end.isNullOrBlank()) null
-                    else DiaryPeriod(term.name, MeshCore.toIso(term.begin), MeshCore.toIso(term.end))
+                    val start = diaryPeriodDay(term.begin, schoolYear)
+                    val end = diaryPeriodDay(term.end, schoolYear)
+                    if (term.name.isNullOrBlank() || start == null || end == null) null else DiaryPeriod(term.name, start, end)
                 }
         } catch (cancel: CancellationException) { throw cancel }
           catch (_: Exception) { schoolTerms = emptyList() }
     }
     val termOptions = remember(subjects, schoolTerms, termMode, gradeLevel, UiLanguage.code) {
         val periods = subjects.flatMap { subject ->
-            subject.periods().map { DiaryPeriod(it.optString("title"), it.optString("start").takeIf(String::isNotBlank)?.let(MeshCore::toIso).orEmpty(),
-                it.optString("end").takeIf(String::isNotBlank)?.let(MeshCore::toIso).orEmpty()) }
+            subject.periods().map { DiaryPeriod(it.optString("title"), it.optString("start"), it.optString("end")) }
         }
         termMode.periods(periods, schoolTerms, MeshCore.today(), gradeLevel)
     }
@@ -227,7 +230,7 @@ fun MarksScreen(
 
     // Итоговые оценки перезагружаем при смене года или свайпе.
     LaunchedEffect(studentId, effectivePersonId, selectedYearId, retryKey, mode, LocalDiaryRefresh.current) {
-        if (mode != "final") return@LaunchedEffect
+        if (mode != "final" || subjectId != null) return@LaunchedEffect
         val yearId = selectedYearId
         if (studentId.isNullOrBlank() || effectivePersonId.isNullOrBlank() || yearId.isNullOrBlank()) {
             refreshing = false
@@ -260,19 +263,33 @@ fun MarksScreen(
 
     val allGrades = remember(subjects, activeTerm) { subjects.flatMap { it.marksFor(activeTerm) } }
     val overview = remember(allGrades, marks, mode, weighted) {
-        (if (mode == "date") marks else allGrades).diaryAverage(weighted)
+        diaryGpa(if (mode == "date") marks else allGrades, weighted)
     }
+    val reported = remember(subjects, mode, activeTerm) {
+        if (mode == "date" || activeTerm == null) null else
+            MeshCore.mean(subjects.mapNotNull { it.reportedPeriodAverage(activeTerm) })
+    }
+    var averageInfo by rememberSaveable { mutableStateOf(false) }
     val controls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (subjectId == null && mode != "final" && !loading && error == null && overview != null) {
+            if (subjectId == null && mode != "final" && !loading && error == null && (overview != null || reported != null)) {
                 val caption = activeTerm?.title ?: if (mode == "date") MeshCore.dateRangeText(loadedFrom, loadedTo) else Words.AllItems.text
                 val colors = MaterialTheme.colorScheme
                 val ink = if (LocalDesign.current == Design.LIQUID) colors.onSurface else colors.onPrimaryContainer
                 GlassCard(Modifier.fillMaxWidth(), tint = colors.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                        Text(Words.PortfolioAverageMark.text, style = MaterialTheme.typography.titleSmall, color = ink)
-                        Text(formatMark(overview), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = ink)
-                        Text(caption, style = MaterialTheme.typography.bodySmall, color = ink)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(Words.PortfolioAverageMark.text, style = MaterialTheme.typography.titleSmall, color = ink)
+                                Text(formatMark(overview ?: reported), style = MaterialTheme.typography.displaySmall,
+                                    fontWeight = FontWeight.Bold, color = ink)
+                            }
+                            IconButton({ averageInfo = true }, Modifier.testTag("marks-average-method")) {
+                                Icon(painterResource(R.drawable.ic_stat_mesh), stringResource(R.string.marks_method), tint = ink)
+                            }
+                        }
+                        val source = stringResource(if (overview != null) R.string.marks_local_average else R.string.marks_school_average)
+                        Text("$source · $caption", style = MaterialTheme.typography.bodySmall, color = ink)
                     }
                 }
             }
@@ -286,7 +303,10 @@ fun MarksScreen(
                     prefs.selectedPeriod = selection
                 }, { chosen -> selection = chosen; prefs.selectedPeriod = chosen })
             }
-            if (subjectId == null) MarkModeSelector(mode) { mode = it }
+            if (subjectId == null) MarkModeSelector(mode) {
+                mode = it
+                if (it == "date" || it == "subject") prefs.marksMode = it
+            }
             Spacer(Modifier.height(2.dp))
         }
     }
@@ -314,7 +334,7 @@ fun MarksScreen(
                         }
                     }
                 }
-                mode == "final" -> FinalMarksSection(
+                subjectId == null && mode == "final" -> FinalMarksSection(
                     years = academicYears,
                     selectedYearId = selectedYearId,
                     onYearChange = { selectedYearId = it },
@@ -339,10 +359,9 @@ fun MarksScreen(
                 mode == "points" -> {
                     val today = MeshCore.today()
                     val pending = subjects.flatMap { subject ->
-                        subject.optJSONArray("marks")?.toObjectList().orEmpty().filter { mark ->
+                        subject.marksFor(activeTerm).filter { mark ->
                             val deadline = mark.optString("pointDeadline")
-                            !mark.optString("markText").endsWith('*') && deadline >= today && deadline != "null" &&
-                                (activeTerm == null || activeTerm.contains(mark.optString("date")))
+                            !mark.optString("markText").endsWith('*') && deadline >= today && deadline != "null"
                         }.map { subject.optString("subjectName") to it }
                     }.sortedBy { it.second.optString("pointDeadline") }
                     if (pending.isEmpty()) {
@@ -384,6 +403,19 @@ fun MarksScreen(
         }
     }
 
+    if (averageInfo) AlertDialog(
+        onDismissRequest = { averageInfo = false },
+        title = { Text(stringResource(R.string.marks_method)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (overview != null) Text("${stringResource(R.string.marks_local_average)} · ${formatMark(overview)}")
+                if (reported != null) Text("${stringResource(R.string.marks_school_average)} · ${formatMark(reported)}")
+                Text(stringResource(R.string.marks_method_description))
+                if (reported != null) Text(stringResource(R.string.marks_school_description))
+            }
+        },
+        confirmButton = { TextButton({ averageInfo = false }) { Text(Words.Close.text) } }
+    )
     selectedMarkId?.let { id ->
         MarkDetailDialog(
             markId = id,
@@ -458,6 +490,7 @@ private fun DateMarksList(
         marks.groupBy { it.optString("date") }.entries.sortedByDescending { it.key }
     }
 
+    val foldedDates = remember { mutableStateListOf<String>() }
     val loadMore by rememberUpdatedState(onLoadOlder)
     LaunchedEffect(listState, loadingOlder, noMoreOlder, marks.size) {
         snapshotFlow { listState.layoutInfo }.collect { info ->
@@ -487,14 +520,17 @@ private fun DateMarksList(
         } else {
             grouped.forEach { (date, dayMarks) ->
                 item(key = "date-$date") {
-                    Text(
-                        MeshCore.dateShort(date),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                    )
+                    TextButton(onClick = { if (!foldedDates.remove(date)) foldedDates.add(date) },
+                        modifier = Modifier.fillMaxWidth().testTag("marks-day-$date")) {
+                        Text(if (date.isBlank()) stringResource(R.string.marks_undated) else MeshCore.dateShort(date),
+                            Modifier.weight(1f), textAlign = TextAlign.Start, style = MaterialTheme.typography.titleSmall)
+                        Text(Words.Grades(dayMarks.size), style = MaterialTheme.typography.labelMedium)
+                        Icon(painterResource(R.drawable.ic_diary_chevron_right),
+                            stringResource(if (date in foldedDates) R.string.marks_expand else R.string.marks_collapse),
+                            Modifier.padding(start = 4.dp).size(20.dp).rotate(if (date in foldedDates) 90f else -90f))
+                    }
                 }
-                items(dayMarks) { mark ->
+                if (date !in foldedDates) items(dayMarks) { mark ->
                     MarkCard(mark, showSubject = true, showDate = false, onClick = { onMarkClick(mark.optString("id")) })
                 }
             }
@@ -915,20 +951,6 @@ private fun JSONObject.periods(): List<JSONObject> =
 
 // ------------------------------------------------------------------ предметы --
 
-private fun JSONObject.matchingPeriod(term: DiaryPeriod?): JSONObject? = term?.let { range ->
-    periods().firstOrNull { it.optString("title") == range.title ||
-        (it.optString("start").take(10) == range.from && it.optString("end").take(10) == range.to) }
-}
-
-private fun JSONObject.marksFor(term: DiaryPeriod?): List<JSONObject> {
-    val marks = optJSONArray("marks")?.toObjectList().orEmpty()
-    if (term == null) return marks
-    return matchingPeriod(term)?.optJSONArray("marks")?.toObjectList() ?: marks.filter { term.contains(it.optString("date")) }
-}
-
-private fun List<JSONObject>.diaryAverage(weighted: Boolean): Double? =
-    MeshCore.summarizeMarks(this).nullableDouble(if (weighted) "weightedAverage" else "average")
-
 @Composable
 private fun SubjectMarksDetail(subject: JSONObject?, client: MeshClient, studentId: String?, prefs: DiaryPreferences, term: DiaryPeriod?,
                                weighted: Boolean, chooseWeight: (Boolean) -> Unit, onMarkClick: (String) -> Unit = {}) {
@@ -940,37 +962,27 @@ private fun SubjectMarksDetail(subject: JSONObject?, client: MeshClient, student
     }
     val period = subject.matchingPeriod(term)
     val subjectMarks = remember(subject, term) { subject.marksFor(term).sortedByDescending { it.optString("date") } }
-    Column(modifier = Modifier.fillMaxSize()) {
-        SubjectSummaryCard(subject, subjectMarks, period, weighted, term == null)
-        val simulationMarks = remember(subjectMarks) {
-            subjectMarks.mapNotNull { mark ->
-                val value = mark.nullableDouble("value")
-                val point = !mark.isNull("pointDeadline") && !mark.optString("markText").endsWith('*')
-                if (value == null && !point) null else SimulatedGrade(value ?: 2.0, mark.nullableDouble("weight") ?: 1.0,
-                    listOf(mark.optString("date"), mark.optString("controlForm"), mark.optString("markText"))
-                        .filter(String::isNotBlank).joinToString(" · "), included = value != null)
-            }
+    val simulationMarks = remember(subjectMarks) {
+        subjectMarks.mapNotNull { mark ->
+            val value = mark.nullableDouble("value")
+            val point = !mark.isNull("pointDeadline") && !mark.optString("markText").endsWith('*')
+            if (value == null && !point) null else SimulatedGrade(value ?: 2.0, mark.nullableDouble("weight") ?: 1.0,
+                listOf(mark.optString("date"), mark.optString("controlForm"), mark.optString("markText"))
+                    .filter(String::isNotBlank).joinToString(" · "), included = value != null)
         }
-        GradeSimulator(simulationMarks, client, studentId, prefs, weighted, chooseWeight)
-        Spacer(Modifier.height(6.dp))
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { SubjectSummaryCard(subject, subjectMarks, period, weighted, term == null) }
+        item { GradeSimulator(simulationMarks, client, studentId, prefs, weighted, chooseWeight) }
         if (subjectMarks.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(Words.NoGradesForThisSubject.text)
-            }
+            item { Text(Words.NoGradesForThisSubject.text, Modifier.padding(vertical = 12.dp)) }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
-            ) {
-                item {
-                    GradeCalculator(subjectMarks, weighted)
-                    MarksCharts(subjectMarks, weighted)
-                    Spacer(Modifier.height(6.dp))
-                }
-                items(subjectMarks) { mark ->
-                    MarkCard(mark, showSubject = false, showDate = true, onClick = { onMarkClick(mark.optString("id")) })
-                }
+            items(subjectMarks) { mark ->
+                MarkCard(mark, showSubject = false, showDate = true, onClick = { onMarkClick(mark.optString("id")) })
             }
+            item { GradeCalculator(subjectMarks, weighted) }
+            item { MarksCharts(subjectMarks, weighted) }
         }
     }
 }
@@ -997,7 +1009,7 @@ private fun SubjectMarksCard(subject: JSONObject, term: DiaryPeriod?, weighted: 
     val name = subject.optString("subjectName").ifBlank { Words.Subject.text }
     val marks = remember(subject, term) { subject.marksFor(term) }
     val average = remember(marks, weighted) { marks.diaryAverage(weighted) }
-        ?: subject.nullableDouble("average").takeIf { term == null && weighted }
+        ?: subject.reportedPeriodAverage(term)
     val yearMark = subject.optString("yearMarkText").takeIf { it.isNotBlank() && it != "null" }
         ?: subject.nullableDouble("yearMark")?.let(::formatMark)
     val fixed = (if (term == null) subject else subject.matchingPeriod(term))?.optString("fixedMark").orEmpty().takeIf { it.isNotBlank() && it != "null" }
@@ -1058,7 +1070,9 @@ private fun SubjectSummaryCard(subject: JSONObject, marks: List<JSONObject>, per
     val year = subject.optString("yearMarkText").takeIf { it.isNotBlank() && it != "null" }
         ?: subject.nullableDouble("yearMark")?.let(::formatMark)
     val count = marks.size
-    val dynamic = subject.optString("dynamic")
+    val dynamic = (period ?: subject).optString("dynamic")
+    val reported = MeshCore.asNullableDouble((if (allYear && subject.periods().isEmpty()) subject.opt("average")
+        else period?.opt("reportedAverage")))?.takeIf { it in 1.0..5.0 }
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -1077,6 +1091,8 @@ private fun SubjectSummaryCard(subject: JSONObject, marks: List<JSONObject>, per
                 if (allYear && year != null) SummaryStat(Words.Year.text, year)
                 SummaryStat(Words.GradeCount.text, count.toString())
             }
+            if (reported != null) Text("${stringResource(R.string.marks_school_average)} · ${formatMark(reported)}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (dynamic == "UP" || dynamic == "DOWN") {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -1130,7 +1146,7 @@ private fun MarkCard(mark: JSONObject, showSubject: Boolean, showDate: Boolean, 
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable(onClick = onClick),
+            .then(if (mark.optString("id").isNotBlank()) Modifier.clickable(onClick = onClick) else Modifier),
         tint = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
@@ -1170,7 +1186,9 @@ private fun MarkCard(mark: JSONObject, showSubject: Boolean, showDate: Boolean, 
                 )
             }
             Spacer(Modifier.width(12.dp))
-            MarksPlaque(markText, value, weight)
+            val expired = !mark.isNull("pointDeadline") && !markText.endsWith('*') &&
+                mark.optString("pointDeadline") < MeshCore.today()
+            MarksPlaque(if (expired && value != null) formatMark(value) else markText, value, weight)
         }
     }
 }

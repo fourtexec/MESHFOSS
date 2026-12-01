@@ -55,6 +55,7 @@ internal class PreviewMockInterceptor : Interceptor {
 
     private val gson = GsonBuilder().serializeNulls().create()
     private val avatarPreview = AvatarPreview()
+    private val stars = StarPreview()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -62,7 +63,7 @@ internal class PreviewMockInterceptor : Interceptor {
         val url = request.url
         val path = url.encodedPath
         val params = url.queryParameterNames.associateWith { name -> url.queryParameter(name).orEmpty() }
-        val (status, payload) = avatarPreview.route(request) ?: starPreview(request, params, gson) ?: route(path, params)
+        val (status, payload) = avatarPreview.route(request) ?: stars.route(request, params, gson) ?: route(path, params)
         val body = if (payload is ByteArray) payload.toResponseBody((if (path.endsWith(".png")) "image/png" else "application/pdf").toMediaType())
             else gson.toJson(payload).toResponseBody(jsonMediaType)
         return Response.Builder()
@@ -111,8 +112,6 @@ internal class PreviewMockInterceptor : Interceptor {
                 mapOf("serviceId" to 421, "programmShortName" to "Робототехника", "scheduleOfService" to "Ср 16:00",
                     "financingDescription" to "Бюджет", "typeFinancing" to 1, "isOpen" to true, "availablePlaces" to 5,
                     "placeService" to mapOf("name" to "Мастерская"))))
-            path == "/api/gamification/v1/rewards/search" -> 200 to mapOf("content" to listOf(
-                mapOf("id" to "demo-star", "name" to "Звезда", "points" to 10, "balance" to 100)))
             path == "/api/profeducation/family/mobile/v1/student-card" -> 200 to mapOf(
                 "student_card_number" to "DEMO", "profession_specialty_name" to "Информатика")
             path.startsWith("/api/family/mobile/v1/lesson_schedule_items/") -> 200 to mapOf(
@@ -152,7 +151,8 @@ internal class PreviewMockInterceptor : Interceptor {
                         "firstName" to person.first,
                         "lastName" to person.second,
                         "middleName" to person.third,
-                        "id" to 1, "gamificationId" to "DEMO-SELF", "balance" to 90,
+                        "id" to 1, "gamificationId" to "DEMO-SELF", "balance" to stars.balance,
+                        "dailyGiftAvailable" to stars.dailyAvailable,
                         "level" to 2, "points" to 10, "nextLevelXp" to 100
                     )
                 }

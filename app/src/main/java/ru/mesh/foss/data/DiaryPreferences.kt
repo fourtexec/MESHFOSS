@@ -8,6 +8,9 @@ internal class DiaryPreferences(private val prefs: SharedPreferences) {
     var hideDone: Boolean
         get() = prefs.getBoolean("hide_done", false)
         set(value) { prefs.edit().putBoolean("hide_done", value).apply() }
+    var marksMode: String
+        get() = prefs.getString("marks_mode", null)?.takeIf { it == "date" || it == "subject" } ?: "date"
+        set(value) { prefs.edit().putString("marks_mode", value).apply() }
     var weighted: Boolean
         get() = prefs.getBoolean("weighted", true)
         set(value) { prefs.edit().putBoolean("weighted", value).apply() }

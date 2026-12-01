@@ -1,0 +1,12 @@
+<resources>
+    <string name="marks_method">Cómo se calcula la media</string>
+    <string name="marks_local_average">Según las notas</string>
+    <string name="marks_school_average">Según el centro</string>
+    <string name="marks_method_description">La aplicación calcula la media de cada asignatura en las fechas elegidas y luego promedia esos resultados. Cada asignatura cuenta por igual. La ponderación se aplica a las notas dentro de cada asignatura.</string>
+    <string name="marks_school_description">La cifra del centro promedia las medias publicadas por asignatura para este periodo.</string>
+    <string name="marks_undated">Sin fecha</string>
+    <string name="marks_expand">Desplegar</string>
+    <string name="marks_collapse">Contraer</string>
+    <string name="marks_point_corrected">Nota corregida</string>
+    <string name="marks_point_expired">El plazo de corrección ha vencido</string>
+</resources>

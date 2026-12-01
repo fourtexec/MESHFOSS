@@ -649,19 +649,17 @@ object MeshCore {
     fun normalizeMark(mark: JSONObject): JSONObject {
         val text = asString(firstDefined(mark.opt("value"), mark.opt("mark"))).trim()
         val rawDate = asString(firstDefined(mark.opt("date"), mark.opt("created_at")))
-        val deadline = asString(mark.opt("point_date")).takeIf { it.isNotBlank() }?.let(::toIso)
-        val point = asBool(mark.opt("is_point")) || text.endsWith('.') || deadline != null
-        val due = deadline ?: rawDate.takeIf { point && it.isNotBlank() }?.let { addDays(toIso(it), 14) }
+        val point = markPoint(text, asBool(mark.opt("is_point")), asString(mark.opt("point_date")), rawDate, today())
         return JSONObject()
         .put("id", asString(firstDefined(mark.opt("id"), mark.opt("mark_id"))))
-        .put("value", effectiveGrade(text, point, due, today()) ?: JSONObject.NULL)
+        .put("value", point.grade ?: JSONObject.NULL)
         .put("markText", text)
-        .put("pointDeadline", due ?: JSONObject.NULL)
+        .put("pointDeadline", point.deadline ?: JSONObject.NULL)
         .put("subjectId", asString(firstDefined(mark.opt("subject_id"), mark.opt("subjectId"))))
         .put("subjectName", asString(firstDefined(mark.opt("subject_name"), mark.opt("subjectName"), "—")))
         .put("controlForm", asString(firstDefined(mark.opt("control_form_name"), mark.opt("controlForm"), "—")))
         .put("weight", asNullableDouble(mark.opt("weight")) ?: 1.0)
-        .put("date", toIso(asString(firstDefined(mark.opt("created_at"), mark.opt("date"), today()))).take(10))
+        .put("date", rawDate.takeIf { it.isNotBlank() }?.let(::toIso).orEmpty())
         .put("comment", asString(mark.opt("comment")))
         .put("isExam", asBool(firstDefined(mark.opt("is_exam"), mark.opt("isExam"))))
         .put("hasFiles", asBool(mark.opt("has_files")))
@@ -674,88 +672,92 @@ object MeshCore {
      * `average_by_all`, `year_mark`, `dynamic` и `periods[]`, внутри которых
      * лежат четвертные оценки и список оценок `marks[]`.
      */
-    fun normalizeSubjectMarks(items: JSONArray): JSONArray {
+    fun normalizeSubjectMarks(items: JSONArray, details: JSONArray = JSONArray()): JSONArray {
         val result = JSONArray()
-        for (index in 0 until items.length()) {
-            val item = items.optJSONObject(index) ?: continue
-            val subjectId = asString(firstDefined(item.opt("subject_id"), item.opt("subjectId")))
-            val subjectName = asString(firstDefined(item.opt("subject_name"), item.opt("subjectName"), "—"))
-            val periods = JSONArray()
-            val allMarks = mutableListOf<JSONObject>()
-
-            val rawPeriods = item.optJSONArray("periods") ?: JSONArray()
-            for (p in 0 until rawPeriods.length()) {
-                val period = rawPeriods.optJSONObject(p) ?: continue
-                val periodMarks = JSONArray()
-                val rawMarks = period.optJSONArray("marks") ?: JSONArray()
-                for (m in 0 until rawMarks.length()) {
-                    val mark = rawMarks.optJSONObject(m) ?: continue
-                    val normalized = normalizeMark(mark)
-                    periodMarks.put(normalized)
-                    allMarks.add(normalized)
-                }
-                periods.put(
-                    JSONObject()
-                        .put("title", asString(period.opt("title")))
-                        .put("start", asString(firstDefined(period.opt("start_iso"), period.opt("start"))))
-                        .put("end", asString(firstDefined(period.opt("end_iso"), period.opt("end"))))
-                        .put(
-                            "value",
-                            asNullableDouble(firstDefined(period.opt("value"), period.opt("fixed_value")))
-                                ?: JSONObject.NULL
-                        )
-                        .put("fixedMark", asString(period.opt("fixed_value")))
-                        .put("dynamic", asString(period.opt("dynamic")))
-                        .put("count", periodMarks.length())
-                        .put("marks", periodMarks)
-                )
+        fun objects(array: JSONArray?) = (0 until (array?.length() ?: 0)).mapNotNull { array?.optJSONObject(it) }
+        fun id(raw: JSONObject) = asString(firstDefined(raw.opt("id"), raw.opt("mark_id")))
+        fun subjectId(raw: JSONObject) = asString(firstDefined(raw.opt("subject_id"), raw.opt("subjectId")))
+        fun subjectName(raw: JSONObject) = asString(firstDefined(raw.opt("subject_name"), raw.opt("subjectName")))
+        val schoolYear = schoolYearStart(today()).take(4).toInt()
+        val detailed = objects(details)
+        val byId = detailed.filter { id(it).isNotBlank() }.associateBy(::id)
+        val summaries = objects(items).toMutableList()
+        val knownIds = summaries.map(::subjectId).filter(String::isNotBlank).toMutableSet()
+        val knownNames = summaries.map(::subjectName).toMutableSet()
+        val namesWithoutId = summaries.filter { subjectId(it).isBlank() }.map(::subjectName).toSet()
+        for (raw in detailed) {
+            val sid = subjectId(raw)
+            val name = subjectName(raw)
+            if (sid.isNotBlank() && sid !in knownIds && name !in namesWithoutId ||
+                sid.isBlank() && name.isNotBlank() && name !in knownNames) {
+                summaries.add(JSONObject().put("subject_id", sid).put("subject_name", name))
+                knownIds.add(sid)
+                knownNames.add(name)
             }
-
-            // Демо-сервер и некоторые старые ответы кладут оценки прямо в `marks`
-            // (числами), без `periods`. Поддерживаем и такой вариант.
-            if (allMarks.isEmpty()) {
-                val rawTopMarks = item.optJSONArray("marks") ?: JSONArray()
-                for (m in 0 until rawTopMarks.length()) {
-                    when (val raw = rawTopMarks.opt(m)) {
-                        is JSONObject -> {
-                            val normalized = normalizeMark(raw)
-                            if (normalized.optString("subjectId").isBlank()) {
-                                normalized.put("subjectId", subjectId)
-                            }
-                            if (normalized.optString("subjectName").isBlank() ||
-                                normalized.optString("subjectName") == "—"
-                            ) {
-                                normalized.put("subjectName", subjectName)
-                            }
-                            allMarks.add(normalized)
-                        }
-                        else -> {
-                            val value = asNullableDouble(raw)
-                            if (value != null) {
-                                allMarks.add(
-                                    JSONObject()
-                                        .put("id", "$subjectId-$m")
-                                        .put("value", value)
-                                        .put("markText", asString(raw))
-                                        .put("subjectId", subjectId)
-                                        .put("subjectName", subjectName)
-                                        .put("controlForm", "—")
-                                        .put("weight", 1.0)
-                                        .put("date", today())
-                                        .put("comment", "")
-                                        .put("isExam", false)
-                                )
-                            }
-                        }
+        }
+        val bySubjectId = detailed.groupBy(::subjectId)
+        val bySubjectName = detailed.groupBy(::subjectName)
+        val nameCounts = summaries.groupingBy(::subjectName).eachCount()
+        for (item in summaries) {
+            val name = subjectName(item).ifBlank { "—" }
+            val sid = subjectId(item).ifBlank {
+                if (nameCounts[name] == 1) bySubjectName[name].orEmpty().map(::subjectId).filter(String::isNotBlank).distinct().singleOrNull().orEmpty() else ""
+            }
+            fun normalize(raw: JSONObject): JSONObject {
+                val detail = byId[id(raw)]?.takeIf { subjectId(it).let { detailedId -> detailedId.isBlank() || sid.isBlank() || detailedId == sid } }
+                val source = if (detail == null || detail === raw) raw else {
+                    val merged = JSONObject()
+                    for (piece in listOf(raw, detail)) for (key in piece.keys()) {
+                        val value = piece.opt(key)
+                        if (firstDefined(value) != null) merged.put(key, value)
                     }
+                    merged
+                }
+                return normalizeMark(source).put("subjectId", sid).put("subjectName", name)
+            }
+            val subjectDetails = if (sid.isBlank()) bySubjectName[name].orEmpty().filter { subjectId(it).isBlank() } else
+                bySubjectId[sid].orEmpty() + bySubjectName[name].orEmpty().filter {
+                    subjectId(it).isBlank() && nameCounts[name] == 1
+                }
+            val rawTop = item.optJSONArray("marks")
+            val top = objects(rawTop).map(::normalize)
+            val detailedMarks = subjectDetails.map(::normalize)
+            val periods = JSONArray()
+            val nested = mutableListOf<JSONObject>()
+            val rawPeriods = objects(item.optJSONArray("periods")).ifEmpty {
+                // Older responses keep the current period's metadata in the subject itself.
+                if (asString(item.opt("period")).isBlank()) emptyList() else listOf(item)
+            }
+            for (period in rawPeriods) {
+                val rows = objects(period.optJSONArray("marks")).map(::normalize)
+                nested.addAll(rows)
+                val shortForm = period === item
+                val reported = asNullableDouble(if (shortForm) item.opt("average") else period.opt("value"))
+                    ?.takeIf { it in 1.0..5.0 }
+                periods.put(JSONObject()
+                    .put("title", asString(if (shortForm) item.opt("period") else period.opt("title")))
+                    .put("start", diaryPeriodDay(asString(firstDefined(period.opt("start_iso"), period.opt("start"))), schoolYear).orEmpty())
+                    .put("end", diaryPeriodDay(asString(firstDefined(period.opt("end_iso"), period.opt("end"))), schoolYear).orEmpty())
+                    .put("value", reported ?: asNullableDouble(period.opt("fixed_value")) ?: JSONObject.NULL)
+                    .put("reportedAverage", reported ?: JSONObject.NULL)
+                    .put("fixedMark", asString(period.opt("fixed_value")))
+                    .put("dynamic", asString(period.opt("dynamic")))
+                    .put("count", rows.size)
+                    .put("marks", JSONArray(rows)))
+            }
+            val allMarks = mergeMarkSources(mergeMarkSources(nested, top), detailedMarks)
+            val sortedMarks = if (allMarks.isNotEmpty()) allMarks.sortedByDescending { it.optString("date") } else {
+                // Numeric-only summaries have no server mark ID or date for a detail request.
+                (0 until (rawTop?.length() ?: 0)).mapNotNull { index ->
+                    val raw = rawTop?.opt(index)
+                    val value = asNullableDouble(raw) ?: return@mapNotNull null
+                    normalizeMark(JSONObject().put("value", value)).put("subjectId", sid).put("subjectName", name)
                 }
             }
-
-            val sortedMarks = allMarks.sortedByDescending { it.optString("date") }
             result.put(
                 JSONObject()
-                    .put("subjectId", subjectId)
-                    .put("subjectName", subjectName)
+                    .put("subjectId", sid)
+                    .put("subjectName", name)
                     .put("average", asNullableDouble(item.opt("average")) ?: JSONObject.NULL)
                     .put("averageByAll", asNullableDouble(item.opt("average_by_all")) ?: JSONObject.NULL)
                     .put(

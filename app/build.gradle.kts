@@ -12,7 +12,7 @@ val buildVersionCode = providers.environmentVariable("VERSION_CODE").orNull
     ?: 1
 val buildVersionName = providers.environmentVariable("VERSION_NAME").orNull
     ?.takeIf { it.isNotBlank() }
-    ?: "3.1.0"
+    ?: "3.2.0"
 
 // Постоянная release-подпись из GitHub Actions secrets.
 val signingStorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -76,6 +76,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            matchingFallbacks += "release"
         }
         debug {
             applicationIdSuffix = ".debug"

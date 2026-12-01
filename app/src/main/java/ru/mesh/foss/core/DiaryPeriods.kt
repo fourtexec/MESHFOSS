@@ -5,6 +5,20 @@ internal data class DiaryPeriod(val title: String, val from: String, val to: Str
     fun contains(day: String) = day in from..to
 }
 
+private val fullPeriodDay = Regex("""\d{4}-\d{2}-\d{2}""")
+private val shortPeriodDay = Regex("""(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?""")
+
+internal fun diaryPeriodDay(raw: String?, schoolStartYear: Int): String? {
+    val day = raw?.trim()?.substringBefore('T')?.substringBefore(' ') ?: return null
+    val iso = if (fullPeriodDay.matches(day)) day else {
+        val fields = shortPeriodDay.matchEntire(day)?.groupValues ?: return null
+        val month = fields[2].toInt()
+        val year = fields[3].toIntOrNull() ?: if (month >= 9) schoolStartYear else schoolStartYear + 1
+        "$year-${fields[2].padStart(2, '0')}-${fields[1].padStart(2, '0')}"
+    }
+    return iso.takeIf { DateText.parse(it) != null }
+}
+
 internal enum class DiaryTermMode(val label: Words, private val keyword: String) {
     AUTO(Words.SchoolPeriods, ""), SEMESTERS(Words.Semesters, "полугод"), QUARTERS(Words.Quarters, "четверт"),
     TRIMESTERS(Words.Trimesters, "триместр"), MODULES(Words.StudyModules, "модул");
@@ -32,3 +46,4 @@ internal enum class DiaryTermMode(val label: Words, private val keyword: String)
 
 internal fun selectedDiaryPeriod(options: List<DiaryPeriod>, stored: String?, today: String): DiaryPeriod? =
     if (stored == "all") null else options.firstOrNull { it.key == stored } ?: options.firstOrNull { it.contains(today) }
+        ?: options.filter { it.to < today }.maxByOrNull { it.to } ?: options.minByOrNull { it.from }

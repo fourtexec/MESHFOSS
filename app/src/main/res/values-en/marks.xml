@@ -1,0 +1,12 @@
+<resources>
+    <string name="marks_method">How the average is calculated</string>
+    <string name="marks_local_average">From individual marks</string>
+    <string name="marks_school_average">From school records</string>
+    <string name="marks_method_description">The app calculates an average for each subject over the selected dates, then averages those results. Every subject counts equally. The weight setting applies to marks within each subject.</string>
+    <string name="marks_school_description">The school figure averages the published subject averages for this period.</string>
+    <string name="marks_undated">Undated</string>
+    <string name="marks_expand">Expand</string>
+    <string name="marks_collapse">Collapse</string>
+    <string name="marks_point_corrected">Corrected mark</string>
+    <string name="marks_point_expired">Correction deadline passed</string>
+</resources>

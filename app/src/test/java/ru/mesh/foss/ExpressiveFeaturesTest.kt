@@ -58,7 +58,7 @@ class ExpressiveFeaturesTest {
         assertEquals("EXEMPT", client.getMedicalRecords(student, person, MeshCore.today()).single().type)
         assertEquals("5", client.getExams(person).single().grade)
         assertTrue(client.findClubs("").isNotEmpty())
-        assertEquals("Звезда", client.getGifts().single().title)
+        assertEquals("Звезда", client.getGifts().first().title)
         assertEquals("DEMO", client.getCollegeCard(student).number)
         assertEquals("Повторение", client.getLesson(1, student, person, "PLAN").details?.title)
     }

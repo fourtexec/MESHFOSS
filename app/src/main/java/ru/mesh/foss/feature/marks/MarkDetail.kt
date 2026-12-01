@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,8 +80,13 @@ fun MarkDetailDialog(
 
 @Composable
 private fun MarkDetailBody(detail: MarkDetail) {
-    val value = detail.value?.toDoubleOrNull()
-    val markText = detail.value?.takeIf { it.isNotBlank() } ?: formatMark(value)
+    val previouslyPoint = detail.history.orEmpty().any { change ->
+        change.before?.let { it.isPoint == true || !it.pointDate.isNullOrBlank() || it.value?.endsWith('.') == true } == true
+    }
+    val raw = detail.value.orEmpty().trim()
+    val point = markPoint(raw, detail.isPoint == true, detail.pointDate, detail.date ?: detail.createdAt, MeshCore.today(), previouslyPoint)
+    val value = point.grade
+    val markText = if (point.status == PointStatus.EXPIRED && value != null) formatMark(value) else raw.ifBlank { formatMark(value) }
     val weight = detail.weight ?: 1.0
     val teacherName = listOfNotNull(
         detail.teacher?.lastName,
@@ -125,6 +131,14 @@ private fun MarkDetailBody(detail: MarkDetail) {
             }
         }
 
+        when (point.status) {
+            PointStatus.CORRECTED -> Text(stringResource(R.string.marks_point_corrected), color = MaterialTheme.colorScheme.primary)
+            PointStatus.EXPIRED -> Text(stringResource(R.string.marks_point_expired), color = MaterialTheme.colorScheme.error)
+            PointStatus.OPEN -> Text(point.deadline?.let { Words.Due(MeshCore.dateShort(it)) } ?: Words.ToCorrect.text,
+                color = MaterialTheme.colorScheme.primary)
+            PointStatus.NONE -> Unit
+        }
+        if (detail.isExam == true) Text(Words.Exam.text, style = MaterialTheme.typography.labelLarge)
         if (createdText.isNotBlank()) InfoRow(Words.MarkCreatedAt.text, createdText)
         if (markTimesDiffer(detail.createdAt, detail.updatedAt)) {
             InfoRow(Words.MarkUpdatedAt.text, updatedText)

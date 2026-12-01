@@ -32,7 +32,8 @@ class DemoMeshServer(
     private val onRequest: ((Request) -> Reply?)? = null,
 ) {
     data class Request(val method: String, val target: String, val body: String, val profile: String, val subsystem: String)
-    data class Reply(val status: Int = 200, val text: String = "{}", val contentType: String = "application/json")
+    data class Reply(val status: Int = 200, val text: String = "{}", val contentType: String = "application/json",
+                     val headers: Map<String, String> = emptyMap())
 
 
     companion object {
@@ -416,7 +417,7 @@ class DemoMeshServer(
                     ""
                 }
                 onRequest?.invoke(Request(method, path, body, profileId, subsystem))?.let { reply ->
-                    respondRaw(socket, reply.status, reply.contentType, reply.text)
+                    respondRaw(socket, reply.status, reply.contentType, reply.text, reply.headers)
                     return
                 }
                 val token = authorization.removePrefix("Bearer").trim().ifBlank { authToken }
@@ -479,10 +480,11 @@ class DemoMeshServer(
         return path.substring(0, index) to params
     }
 
-    private fun respondRaw(socket: Socket, status: Int, contentType: String, text: String) {
+    private fun respondRaw(socket: Socket, status: Int, contentType: String, text: String, headers: Map<String, String> = emptyMap()) {
         val body = text.toByteArray(Charsets.UTF_8)
         val header = buildString {
             append("HTTP/1.1 $status ${if (status == 200) "OK" else if (status == 302) "Found" else "Error"}\r\n")
+            headers.forEach { (name, value) -> append("$name: $value\r\n") }
             append("Content-Type: $contentType\r\n")
             append("Content-Length: ${body.size}\r\n")
             append("Connection: close\r\n\r\n")

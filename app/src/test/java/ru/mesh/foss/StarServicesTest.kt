@@ -18,7 +18,7 @@ class StarServicesTest {
         assertFalse(gift.copy(cost = null).canSend(profile, person))
         assertFalse(gift.copy(cost = 51).canSend(profile, person))
         assertFalse(gift.copy(stock = 0).canSend(profile, person))
-        assertFalse(gift.canSend(profile, person.copy(id = 7)))
+        assertTrue(gift.canSend(profile, person.copy(id = 7, accepts = false)))
         assertFalse(gift.canSend(profile, person.copy(accepts = null)))
         assertFalse(gift.canSend(profile, person.copy(accepts = false)))
         assertFalse(gift.canSend(profile.copy(balance = null), person))
@@ -27,6 +27,9 @@ class StarServicesTest {
     }
 
     @Test fun giftFeedRespectsPrivateOrUnknownSendingMode() {
+        for (payload in listOf("""{"content":[{"name":"Gift"}],"data":null}""", """{"items":[{"name":"Gift"}]}""")) {
+            assertEquals("Gift", gson.fromJson(payload, StarHistory::class.java).gifts.single().name)
+        }
         val receipt = StarReceipt(null, null, "PRIVATE", person, person, null)
         assertNull(receipt.visiblePerson(false))
         assertNull(receipt.copy(mode = null).visiblePerson(false))
@@ -48,14 +51,14 @@ class StarServicesTest {
         assertFalse(free("{}"))
     }
 
-    @Test fun demoServesCurrentPupilDataAndRejectsWrites() {
+    @Test fun demoModelsAwardsAndGiftPurchasesWithoutSharedState() {
         val client = MeshClient(previewMode = true)
         val pupil = client.getStarProfile(PreviewMockInterceptor.PREVIEW_PERSON_ID)
         val id = requireNotNull(pupil.id)
         val schoolClass = client.getStarClasses(1).single()
         val uid = requireNotNull(schoolClass.uid)
         val mate = client.getClassmates(uid).single()
-        assertEquals(mate, client.getStarPerson("DEMO-FRIEND"))
+        assertEquals(mate, client.getStarPerson(" demo-friend "))
         assertEquals(20, client.getStarRanking(uid, "2026-11-01", "2026-11-30", 1).single().spent)
         assertEquals("Комета", client.getStarHistory(id, false, 1).single().name)
         val available = client.getStarWorks(id, 7, false, 1).single()
@@ -63,7 +66,33 @@ class StarServicesTest {
         assertEquals(available, client.getStarWork(id, requireNotNull(available.id)))
         assertFalse(client.getStarWorks(id, 7, true, 1).single().claimable)
         assertTrue(client.getEnrolledClubs(PreviewMockInterceptor.PREVIEW_STUDENT_ID).isNotEmpty())
-        assertTrue(runCatching { client.claimStarWork(pupil, available) }.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(runCatching { client.sendStarGift(pupil, gift, mate, "", false) }.exceptionOrNull() is IllegalArgumentException)
+        client.claimStarWork(pupil, available)
+        assertFalse(client.getStarWork(id, requireNotNull(available.id)).claimable)
+        assertTrue(runCatching { client.claimStarWork(pupil, available) }.isFailure)
+        fun current() = client.getStarProfile(PreviewMockInterceptor.PREVIEW_PERSON_ID)
+        assertEquals(110, current().balance)
+        client.claimDailyGift(current())
+        assertFalse(current().dailyGift == true)
+        assertTrue(runCatching { client.claimDailyGift(pupil) }.isFailure)
+        val boat = client.getGifts().single { it.id == "demo-boat" }
+        client.sendStarGift(current(), boat, mate, "Спасибо", true)
+        assertEquals(195, current().balance)
+        assertFalse(client.getGifts().any { it.id == boat.id })
+        val sent = client.getStarHistory(id, true, 1).first()
+        assertEquals("Спасибо", sent.comment)
+        assertEquals("PRIVATE", sent.mode)
+        assertNull(sent.visiblePerson(false))
+        assertEquals("Демо-участник", sent.visiblePerson(true))
+        assertTrue(runCatching { client.sendStarGift(pupil, boat, mate, "", false) }.isFailure)
+        assertEquals(195, current().balance)
+        val self = client.getStarPerson("demo-self")
+        val star = client.getGifts().first()
+        client.sendStarGift(current(), star, self, "", false)
+        assertEquals(star.title, client.getStarHistory(id, false, 1).first().name)
+        assertEquals(185, current().balance)
+        assertTrue(client.getStarHistory(id, false, 2).isEmpty())
+        val isolated = MeshClient(previewMode = true)
+        assertEquals(90, isolated.getStarProfile(PreviewMockInterceptor.PREVIEW_PERSON_ID).balance)
+        assertTrue(isolated.getStarHistory(id, true, 1).isEmpty())
     }
 }

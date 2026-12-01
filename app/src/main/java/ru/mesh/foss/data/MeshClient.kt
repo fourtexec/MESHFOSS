@@ -155,6 +155,22 @@ class MeshClient(
     @Volatile
     private var cachedPortfolioService: PortfolioApiService? = null
 
+    // A lost response must never replay a purchase, including a 503 with Retry-After: 0.
+    private val giftWriteHttp by lazy {
+        http.newBuilder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val body = requireNotNull(request.body)
+                val once = object : okhttp3.RequestBody() {
+                    override fun contentType() = body.contentType()
+                    override fun contentLength() = body.contentLength()
+                    override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
+                    override fun isOneShot() = true
+                }
+                chain.proceed(request.newBuilder().method(request.method, once).build())
+            }.build()
+    }
+
     private fun createService(client: OkHttpClient): MeshApiService =
         Retrofit.Builder()
             .baseUrl(baseUrl.trimEnd('/') + "/")
@@ -541,9 +557,11 @@ class MeshClient(
         return MeshCore.payloadList(json)
     }
 
+    private fun rawMarks(studentId: String?, from: String, to: String): JSONArray =
+        MeshCore.payloadList(asObject({ api().marks(studentId, from, to, headers()) }, MeshCore.Paths.MARKS))
+
     fun getMarks(studentId: String?, from: String, to: String): List<JSONObject> {
-        val json = asObject({ api().marks(studentId, from, to, headers()) }, MeshCore.Paths.MARKS)
-        val list = MeshCore.payloadList(json)
+        val list = rawMarks(studentId, from, to)
         return (0 until list.length())
             .mapNotNull { list.optJSONObject(it)?.let { mark -> MeshCore.normalizeMark(mark) } }
             .sortedByDescending { it.optString("date") }
@@ -603,11 +621,13 @@ class MeshClient(
             mobileHeaders(legacyToken = true)) }, "avatars", retryOn401 = false)
     }
 
-    fun getAvatarImage(raw: String): ResponseBody {
+    fun getAvatarImage(raw: String) = getSchoolImage(raw)
+
+    fun getSchoolImage(raw: String): ResponseBody {
         val url = raw.toHttpUrlOrNull()
         require(url != null && url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
             (url.host == "mos.ru" || url.host.endsWith(".mos.ru")))
-        return execute({ api().avatarImage(url.toString()) }, "avatar/image", retryOn401 = false)
+        return execute({ api().avatarImage(url.toString()) }, "school/image", retryOn401 = false)
     }
 
     fun getStudentCardQr(student: String) =
@@ -696,6 +716,20 @@ class MeshClient(
 
     fun getGifts(page: Int = 1) = execute({ api().gifts(GiftQuery(GiftPage(page)), mobileHeaders()) }, "rewards/search").gifts.orEmpty()
 
+    fun getGiftCatalogue(): List<SchoolGift> {
+        val known = linkedMapOf<String, SchoolGift>()
+        var page = 1
+        do {
+            val rows = getGifts(page++)
+            val previousCount = known.size
+            for (gift in rows) {
+                val id = gift.id?.takeIf(String::isNotBlank) ?: continue
+                known[id] = gift
+            }
+        } while (rows.size == GiftPage().size && previousCount < known.size)
+        return known.values.toList()
+    }
+
     fun getEnrolledClubs(student: String) = execute({
         api().enrolledClubs(student, mobileHeaders(legacyToken = true) + ("Client-Type" to "mobile"))
     }, "ae_groups").groups
@@ -709,7 +743,7 @@ class MeshClient(
         api().starPeople(StarPeopleQuery(StarClassFilter(uid)), mobileHeaders())
     }, "persons/search")
 
-    fun getStarPerson(code: String) = execute({ api().starPerson(code.trim(), mobileHeaders()) }, "persons")
+    fun getStarPerson(code: String) = execute({ api().starPerson(code.trim().uppercase(java.util.Locale.ROOT), mobileHeaders()) }, "persons")
     fun getStarRanking(uid: String, start: String, end: String, page: Int) = execute({
         api().starRating(StarPeopleQuery(StarClassFilter(uid, start, end), StarSort("rating", "ASC"), GiftPage(page)), mobileHeaders())
     }, "persons/rating").rows.orEmpty()
@@ -717,7 +751,7 @@ class MeshClient(
     fun getStarHistory(profile: Long, sent: Boolean, page: Int) = execute({
         api().rewardFeed(profile, if (sent) "ME" else "ALL", if (sent) "OTHERS" else "ME",
             StarHistoryQuery(GiftPage(page)), mobileHeaders())
-    }, "profile/rewards").gifts.orEmpty()
+    }, "profile/rewards").gifts
 
     fun getStarWorks(profile: Long, grade: Int?, won: Boolean, page: Int) = execute({
         val filter = StarWorkFilter(listOf(if (won) "WON" else "ACCESSIBLE"), grade?.let { listOf(it) })
@@ -727,20 +761,20 @@ class MeshClient(
     fun getStarWork(profile: Long, work: String) = execute({ api().starWork(profile, work, mobileHeaders()) }, "works/detail")
 
     fun claimStarWork(profile: StarProfile, work: StarWork) {
-        require(!previewMode && work.claimable)
-        execute({ api().claimWork(requireNotNull(profile.id), requireNotNull(work.id), mobileHeaders()) },
+        require(work.claimable)
+        execute({ createService(giftWriteHttp).claimWork(requireNotNull(profile.id), requireNotNull(work.id), mobileHeaders()) },
             "works/points", retryOn401 = false, emptyBody = { Unit })
     }
 
     fun claimDailyGift(profile: StarProfile) {
-        require(!previewMode && profile.dailyGift == true)
-        execute({ api().claimDaily(mobileHeaders()) }, "system_gift", retryOn401 = false, emptyBody = { Unit })
+        require(profile.dailyGift == true)
+        execute({ createService(giftWriteHttp).claimDaily(mobileHeaders()) }, "system_gift", retryOn401 = false, emptyBody = { Unit })
     }
 
     fun sendStarGift(profile: StarProfile, gift: SchoolGift, person: StarPerson, comment: String, privateGift: Boolean) {
-        require(!previewMode && gift.canSend(profile, person))
+        require(gift.canSend(profile, person))
         val body = StarGiftSend(comment, listOf(requireNotNull(person.id)), if (privateGift) "PRIVATE" else "PUBLIC")
-        execute({ api().sendGift(requireNotNull(profile.id), requireNotNull(gift.id), body, mobileHeaders()) },
+        execute({ createService(giftWriteHttp).sendGift(requireNotNull(profile.id), requireNotNull(gift.id), body, mobileHeaders()) },
             "profile/rewards/send", retryOn401 = false, emptyBody = { Unit })
     }
 
@@ -798,8 +832,17 @@ class MeshClient(
     }
 
     /** `subject_marks` с нормализованными предметами, периодами и оценками. */
-    fun getSubjectMarksDetailed(studentId: String?): JSONArray =
-        MeshCore.normalizeSubjectMarks(getSubjectMarks(studentId))
+    fun getSubjectMarksDetailed(studentId: String?): JSONArray {
+        val subjects = getSubjectMarks(studentId)
+        val today = MeshCore.today()
+        val details = try {
+            rawMarks(studentId, MeshCore.schoolYearStart(today), today)
+        } catch (_: MeshCore.MeshError) {
+            // Period summaries remain usable when the separate list of dated marks is unavailable.
+            JSONArray()
+        }
+        return MeshCore.normalizeSubjectMarks(subjects, details)
+    }
 
     /** Кэш учебных годов: список статичен, повторно запрашиваем только при force. */
     private var academicYearsCache: JSONArray? = null

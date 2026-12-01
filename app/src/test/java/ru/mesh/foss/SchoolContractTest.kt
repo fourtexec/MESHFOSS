@@ -83,6 +83,29 @@ class SchoolContractTest {
         assertEquals(8, ids.getInt(0))
     }
 
+    @Test fun giftCatalogueIncludesTheNextPageAndStopsWhenTheServerRepeatsIt() {
+        start { request ->
+            val page = JSONObject(request.body).getJSONObject("pagination").getInt("pageNumber")
+            val start = if (page == 1) 0 else 50
+            val rows = (start until start + 50).joinToString(",") { """{"id":"gift-$it","points":$it}""" }
+            DemoMeshServer.Reply(text = """{"content":[$rows]}""")
+        }
+        val catalogue = client().getGiftCatalogue()
+        assertEquals(100, catalogue.size)
+        assertTrue(catalogue.any { it.id == "gift-99" && matchesGiftTier(it.cost, 2) })
+        assertEquals(3, calls.size)
+    }
+
+    @Test fun giftPurchaseIsNotReplayedAfterRetryableServerError() {
+        start { DemoMeshServer.Reply(status = 503, headers = mapOf("Retry-After" to "0")) }
+        val gift = SchoolGift("Демо", null, 2, "demo-gift", 1)
+        val owner = StarProfile(7, null, 10, null, null, null, null)
+        val self = StarPerson(7, null, null, null, null, null)
+        val failure = runCatching { client(refresh = true).sendStarGift(owner, gift, self, "", false) }.exceptionOrNull()
+        assertEquals(503, (failure as MeshCore.MeshError).status)
+        assertEquals(1, calls.size)
+    }
+
     @Test fun missingSurveyAndPermissionErrorAreDifferentOutcomes() {
         start { call ->
             if (call.url.queryParameter("student_person_id") == "student-one") DemoMeshServer.Reply(status = 404)

@@ -1,6 +1,13 @@
 package ru.mesh.foss.feature.services
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import ru.mesh.foss.ui.GlassButton
+import ru.mesh.foss.ui.GlassCard
+import ru.mesh.foss.ui.GlassTonalButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +28,7 @@ import java.util.Calendar
 @Composable
 internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?, school: Long?, grade: Int?) {
     var tab by rememberSaveable { mutableStateOf(Words.GiftStore) }
+    var showSent by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -28,7 +36,16 @@ internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?
     var recipient by remember { mutableStateOf<StarPerson?>(null) }
     var visiting by remember { mutableStateOf<StarPerson?>(null) }
     val scope = rememberCoroutineScope()
-    fun act(action: () -> Unit) {
+    fun back() {
+        when {
+            busy -> Unit
+            recipient != null -> recipient = null
+            gift != null -> gift = null
+            else -> visiting = null
+        }
+    }
+    BackHandler(enabled = gift != null || visiting != null || busy) { back() }
+    fun act(purchase: Boolean = false, toSelf: Boolean = false, action: () -> Unit) {
         if (busy) return
         busy = true
         message = null
@@ -37,11 +54,22 @@ internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?
                 withContext(Dispatchers.IO) { action() }
                 gift = null
                 recipient = null
+                if (purchase) {
+                    showSent = !toSelf
+                    tab = Words.StarReceived
+                }
                 message = Words.StarSuccess.text
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 message = MeshCore.describeError(e)
+                if (purchase) {
+                    gift = null
+                    recipient = null
+                    showSent = !toSelf
+                    tab = Words.StarReceived
+                    message = "${message.orEmpty()} ${Words.StarCheckHistory.text}"
+                }
             } finally {
                 busy = false
                 refresh++
@@ -59,14 +87,19 @@ internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?
             val targetGift = gift
             val targetPerson = recipient
             if (targetGift != null) {
-                TextButton({ gift = null; recipient = null }, enabled = !busy) { Text(Words.Cancel.text) }
-                Text(listOfNotNull(targetGift.title, targetGift.cost?.let { "★ $it" }).joinToString(" · "))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(targetGift.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton({ back() }, enabled = !busy) { Text(Words.Cancel.text) }
+                }
                 if (targetPerson == null) {
+                    val self = StarPerson(id, Words.StarSelf.text, null, true, true, false)
+                    GlassTonalButton({ recipient = self }, enabled = targetGift.canSend(profile, self)) { Text(Words.StarSelf.text) }
                     StarDirectory(client, classUid, school, selecting = true, show = { recipient = it },
                         eligible = { targetGift.canSend(profile, it) })
                 } else {
-                    GiftConfirmation(targetPerson, busy || client.previewMode, cancel = { recipient = null }) { note, anonymous ->
-                        act { client.sendStarGift(profile, targetGift, targetPerson, note, anonymous) }
+                    GiftConfirmation(client, profile, targetGift, targetPerson, busy) { note, anonymous ->
+                        act(purchase = true, toSelf = targetPerson.id == profile.id) { client.sendStarGift(profile, targetGift, targetPerson, note, anonymous) }
                     }
                 }
                 return@SchoolLoad
@@ -80,33 +113,35 @@ internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?
                 }
                 return@SchoolLoad
             }
-            SelectionContainer {
-                Text(listOfNotNull(profile.balance?.let { "★ $it" }, profile.level?.let { "${Words.StarLevel.text} $it" },
-                    profile.xp?.let { xp -> profile.nextXp?.let { "$xp / $it XP" } ?: "$xp XP" },
-                    profile.code?.let { "${Words.StarCode.text} $it" }).joinToString(" · "))
+            GlassCard(tint = MaterialTheme.colorScheme.secondaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(Words.StarBalance.text, style = MaterialTheme.typography.labelMedium)
+                        Text(profile.balance?.let { "★ $it" } ?: "—", style = MaterialTheme.typography.headlineSmall)
+                    }
+                    Column(Modifier.weight(2f), horizontalAlignment = Alignment.End) {
+                        val level = profile.level?.let { "${Words.StarLevel.text} $it" }
+                        val xp = profile.xp?.let { xp -> profile.nextXp?.let { "$xp / $it XP" } ?: "$xp XP" }
+                        Text(listOfNotNull(level, xp).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
+                        profile.code?.let { SelectionContainer { Text("${Words.StarCode.text} $it", style = MaterialTheme.typography.bodySmall) } }
+                    }
+                }
             }
             SchoolChoices(listOf(Words.GiftStore, Words.StarReceived, Words.StarTasks, Words.StarClassmates, Words.StarRating),
-                tab, { it.text }) { tab = it }
+                tab, { it.text }) { showSent = false; tab = it; message = null }
             when (tab) {
                 Words.GiftStore -> {
                     var tier by rememberSaveable { mutableIntStateOf(0) }
                     val tiers = listOf(Words.AllItems.text, "≤ 50 ★", "51–200 ★", "> 200 ★")
                     SchoolChoices(tiers.indices.toList(), tier, { tiers[it] }) { tier = it }
                     if (profile.dailyGift == true) {
-                        TextButton({ act { client.claimDailyGift(profile) } }, enabled = !busy && !client.previewMode) { Text(Words.StarDaily.text) }
+                        TextButton({ act { client.claimDailyGift(profile) } }, enabled = !busy) { Text(Words.StarDaily.text) }
                     }
-                    key(tier) {
-                        SchoolPage(50, { client.getGifts(it) }, visible = { matchesGiftTier(it.cost, tier) }) { reward ->
-                            SchoolCard(reward.title, listOf(reward.cost?.let { "★ $it" }, reward.description)) {
-                                val cost = reward.cost
-                                TextButton({ gift = reward }, enabled = !busy && !reward.id.isNullOrBlank() && cost != null &&
-                                    cost >= 0 && (profile.balance ?: -1) >= cost && (reward.stock ?: 1) > 0) { Text(Words.StarSend.text) }
-                            }
-                        }
-                    }
+                    GiftCatalogue(client, profile, tier, enabled = !busy) { gift = it }
                 }
-                Words.StarReceived -> StarHistoryView(client, id)
-                Words.StarTasks -> StarWorksView(client, profile, id, grade, !busy && !client.previewMode) { work ->
+                Words.StarReceived -> StarHistoryView(client, id, initiallySent = showSent)
+                Words.StarTasks -> StarWorksView(client, profile, id, grade, !busy) { work ->
                     act { client.claimStarWork(profile, work) }
                 }
                 Words.StarClassmates -> StarDirectory(client, classUid, school, selecting = false, show = { visiting = it })
@@ -130,25 +165,53 @@ internal fun StarsScreen(client: MeshClient, personId: String, classUid: String?
 }
 
 @Composable
-private fun GiftConfirmation(person: StarPerson, disabled: Boolean, cancel: () -> Unit, send: (String, Boolean) -> Unit) {
-    var comment by remember { mutableStateOf("") }
-    var anonymous by remember { mutableStateOf(false) }
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton(cancel, enabled = !disabled) { Text("${Words.StarRecipient.text} · ${person.name}") }
-        OutlinedTextField(comment, { comment = it }, label = { Text(Words.Comment.text) })
-        Row { Checkbox(anonymous, { anonymous = it }); Text(Words.StarAnonymous.text) }
-        Button({ send(comment, anonymous) }, enabled = !disabled) { Text(Words.StarSend.text) }
+private fun GiftConfirmation(client: MeshClient, profile: StarProfile, gift: SchoolGift, person: StarPerson,
+                             busy: Boolean, send: (String, Boolean) -> Unit) {
+    var comment by rememberSaveable { mutableStateOf("") }
+    var anonymous by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(Words.StarRecipient.text, style = MaterialTheme.typography.labelMedium)
+                Text(person.name.ifBlank { Words.StarStudent.text }, style = MaterialTheme.typography.titleMedium)
+                Text("${Words.StarCost.text}   ★ ${gift.cost}")
+                Text("${Words.StarBalance.text}   ${profile.balance} → ${(profile.balance ?: 0) - (gift.cost ?: 0)} ★")
+            }
+        }
+        OutlinedTextField(comment, { comment = it }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 4,
+            label = { Text(Words.Comment.text) })
+        Row(Modifier.fillMaxWidth().toggleable(value = anonymous, enabled = !busy, role = Role.Checkbox,
+            onValueChange = { anonymous = it }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Checkbox(anonymous, onCheckedChange = null)
+            Text(Words.StarAnonymous.text)
+        }
+        GlassButton({ send(comment.trim(), anonymous) }, Modifier.fillMaxWidth(), enabled = !busy) {
+            Text(if (client.previewMode) Words.StarDemoSend.text else Words.StarSend.text)
+        }
     }
 }
 
 @Composable
-private fun StarHistoryView(client: MeshClient, id: Long, publicOnly: Boolean = false) {
-    var kind by rememberSaveable { mutableStateOf(Words.StarReceived) }
+private fun StarHistoryView(client: MeshClient, id: Long, publicOnly: Boolean = false, initiallySent: Boolean = false) {
+    var kind by rememberSaveable(initiallySent) { mutableStateOf(if (initiallySent) Words.StarSent else Words.StarReceived) }
     SchoolChoices(listOf(Words.StarReceived, Words.StarSent), kind, { it.text }) { kind = it }
     val sent = kind == Words.StarSent
     key(id, sent) {
         SchoolPage(50, { client.getStarHistory(id, sent, it) }, visible = { !publicOnly || it.mode == "PUBLIC" }) {
-            SchoolCard(it.name, listOf(it.visiblePerson(sent), it.comment, it.date?.let { d -> DateText.formatDateTime(d, UiLanguage.locale) }))
+            val entry = it
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    GiftArt(client, entry.image, Modifier.size(56.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(entry.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                        entry.visiblePerson(sent)?.takeIf(String::isNotBlank)?.let { Text(it) }
+                        entry.comment?.takeIf(String::isNotBlank)?.let { Text(it) }
+                        entry.date?.let { Text(DateText.formatDateTime(it, UiLanguage.locale), style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+            }
         }
     }
 }

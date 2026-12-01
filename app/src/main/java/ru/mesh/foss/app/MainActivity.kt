@@ -506,6 +506,12 @@ fun MainScaffold(
     isPreview: Boolean = false,
     onLogout: () -> Unit,
 ) {
+    val activeChild = remember(profile, studentId) {
+        val children = profile?.optJSONArray("children")
+        (0 until (children?.length() ?: 0)).asSequence().mapNotNull { children?.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == studentId }
+            ?: profile?.optJSONObject("defaultChild")?.takeIf { it.optString("id") == studentId }
+    }
     val startTab = LocalAppearance.current.startTab
     var currentTab by remember { mutableStateOf(startTab) }
     var scheduleDate by remember { mutableStateOf<String?>(null) }
@@ -824,6 +830,9 @@ fun MainScaffold(
                 when (tab) {
                     "dashboard", "search" -> diaryState.SaveableStateProvider(tab) {
                         DashboardScreen(client, studentId,
+                        studentName = MeshCore.asString(activeChild?.opt("shortName")),
+                        className = MeshCore.asString(activeChild?.opt("className")),
+                        schoolName = MeshCore.asString(activeChild?.opt("schoolShort")),
                         open = { navigateTo(NavState(tab = it)) },
                         openSchedule = { navigateTo(NavState(tab = "schedule", scheduleDate = it)) },
                         openHomework = { navigateTo(NavState(tab = "homeworks", target = it)) },
@@ -844,7 +853,7 @@ fun MainScaffold(
                         studentId,
                         personId = personId,
                         subjectId = marksSubjectId,
-                        gradeLevel = profile?.optJSONObject("defaultChild")?.optString("className")?.takeWhile(Char::isDigit)?.toIntOrNull(),
+                        gradeLevel = activeChild?.optString("className")?.takeWhile(Char::isDigit)?.toIntOrNull(),
                         onOpenSubject = { id, name ->
                             if (id.isNotBlank()) {
                                 navigateTo(
@@ -879,7 +888,7 @@ fun MainScaffold(
                         client = client,
                         onAttemptOpenChanged = { olympiadAttemptOpen = it },
                     )
-                    "services" -> SchoolServicesScreen(client, studentId, personId, profile?.optJSONObject("defaultChild"), serviceTarget)
+                    "services" -> SchoolServicesScreen(client, studentId, personId, activeChild, serviceTarget)
                     "portfolio" -> PortfolioScreen(client, personId)
                     "food" -> FoodScreen(store, client, personId)
                     "settings" -> SettingsScreen(store, client, profile, onLogout, buildInfo)
@@ -1215,27 +1224,32 @@ fun LoginScreen(
     restoreSession: Boolean = true,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.align(Alignment.End)) { LanguagePicker() }
-        // M3E: фирменный знак в полигональной форме — первое, что видит пользователь.
         ShapedPainterIcon(
-            iconRes = R.drawable.ic_launcher_foreground,
+            iconRes = R.drawable.ic_diary_school,
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             size = 88.dp,
         )
         Spacer(Modifier.height(18.dp))
         Text(
-            Words.SignInToMesh.text,
+            Words.DiaryWelcome.text,
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(12.dp))
+
+        Text(Words.DiaryWelcomeHint.text, style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(20.dp))
 
         // Основной и единственный видимый способ входа — одноразовая QR-ссылка.
         // Панель сама чинит устаревший токен по сохранённым кукам.

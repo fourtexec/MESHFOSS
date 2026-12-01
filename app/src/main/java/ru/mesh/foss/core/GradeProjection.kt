@@ -28,3 +28,22 @@ internal fun effectiveGrade(raw: String, point: Boolean, deadline: String?, toda
     if (deadline.isNullOrBlank() || deadline >= today) return null
     return number ?: 2.0
 }
+
+internal enum class PointStatus { NONE, OPEN, EXPIRED, CORRECTED }
+
+internal data class MarkPoint(val status: PointStatus, val deadline: String?, val grade: Double?)
+
+internal fun markPoint(raw: String, isPoint: Boolean, pointDate: String?, lessonDate: String?, today: String,
+                       previouslyPoint: Boolean = false): MarkPoint {
+    val deadline = pointDate?.takeIf(String::isNotBlank)?.let(MeshCore::toIso)
+    val point = isPoint || deadline != null || raw.endsWith('.')
+    val due = deadline ?: lessonDate?.takeIf { point && it.isNotBlank() }?.let { MeshCore.addDays(MeshCore.toIso(it), 14) }
+    val corrected = raw.endsWith('*') || previouslyPoint && !point
+    val status = when {
+        corrected -> PointStatus.CORRECTED
+        !point -> PointStatus.NONE
+        due != null && due < today -> PointStatus.EXPIRED
+        else -> PointStatus.OPEN
+    }
+    return MarkPoint(status, due, effectiveGrade(raw, point && !corrected, due, today))
+}

@@ -179,6 +179,7 @@ data class SchoolGift(
     @SerializedName("points") val cost: Int?,
     @SerializedName("id") val id: String? = null,
     @SerializedName("balance") val stock: Int? = null,
+    @SerializedName("imageUrl") val image: String? = null,
 )
 
 data class CollegeSchool(

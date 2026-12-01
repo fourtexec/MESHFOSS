@@ -1,0 +1,12 @@
+<resources>
+    <string name="constellation_name">Constellations</string>
+    <string name="constellation_round">Manche %1$d sur %2$d</string>
+    <string name="constellation_study">Mémorise l’ordre des étoiles</string>
+    <string name="constellation_play">Touche les étoiles dans le même ordre</string>
+    <string name="constellation_missed">Une étoile s’est échappée. Regarde à nouveau le motif.</string>
+    <string name="constellation_won">Les cinq constellations sont complètes !</string>
+    <string name="constellation_progress">%1$d sur %2$d</string>
+    <string name="constellation_ready">Prêt</string>
+    <string name="constellation_review">Revoir le motif</string>
+    <string name="constellation_again">Rejouer</string>
+</resources>

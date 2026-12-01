@@ -26,6 +26,9 @@ data class MarkDetail(
     @SerializedName("result_files") val resultFiles: List<MarkFile>? = null,
     @SerializedName("student_work_result_files") val studentWorkResultFiles: List<MarkFile>? = null,
     @SerializedName("history") val history: List<MarkHistoryEntry>? = null,
+    @SerializedName("is_point") val isPoint: Boolean? = null,
+    @SerializedName("point_date") val pointDate: String? = null,
+    @SerializedName("is_exam") val isExam: Boolean? = null,
 )
 
 /** Одна запись истории изменения оценки. */
@@ -42,6 +45,7 @@ data class MarkSnapshot(
     @SerializedName("value") val value: String? = null,
     @SerializedName("weight") val weight: Double? = null,
     @SerializedName("is_point") val isPoint: Boolean? = null,
+    @SerializedName("point_date") val pointDate: String? = null,
     @SerializedName("is_exam") val isExam: Boolean? = null,
     @SerializedName("control_form_name") val controlFormName: String? = null,
     @SerializedName("comment_exists") val commentExists: Boolean? = null,

@@ -76,7 +76,13 @@ data class StarHistoryQuery(
     @SerializedName("pagination") val page: GiftPage,
     @SerializedName("sorting") val sort: StarSort = StarSort("purchasedAt", "DESC"),
 )
-data class StarHistory(@SerializedName(value = "data", alternate = ["items", "content"]) val gifts: List<StarReceipt>?)
+data class StarHistory(
+    @SerializedName("data") private val data: List<StarReceipt>?,
+    @SerializedName("items") private val items: List<StarReceipt>? = null,
+    @SerializedName("content") private val content: List<StarReceipt>? = null,
+) {
+    val gifts get() = data ?: content ?: items.orEmpty()
+}
 data class StarReceipt(
     @SerializedName("name") val name: String?,
     @SerializedName("comment") val comment: String?,
@@ -84,6 +90,7 @@ data class StarReceipt(
     @SerializedName("from") val sender: StarPerson?,
     @SerializedName("to") val recipient: StarPerson?,
     @SerializedName("purchasedAt") val date: String?,
+    @SerializedName("imageUrl") val image: String? = null,
 ) {
     fun visiblePerson(sent: Boolean) = if (sent) recipient?.name else sender?.name?.takeIf { mode == "PUBLIC" }
 }
@@ -91,7 +98,7 @@ data class StarReceipt(
 fun SchoolGift.canSend(profile: StarProfile, person: StarPerson): Boolean =
     !id.isNullOrBlank() && cost != null && cost >= 0 && profile.balance != null && profile.balance >= cost &&
         (stock == null || stock > 0) && (profile.id ?: 0) > 0 && (person.id ?: 0) > 0 &&
-        person.id != profile.id && person.accepts == true
+        (person.id == profile.id || person.accepts == true)
 
 fun matchesGiftTier(cost: Int?, tier: Int): Boolean = when (tier) {
     1 -> cost != null && cost in 0..50

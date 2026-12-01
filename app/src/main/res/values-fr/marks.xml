@@ -1,0 +1,12 @@
+<resources>
+    <string name="marks_method">Calcul de la moyenne</string>
+    <string name="marks_local_average">D’après les notes</string>
+    <string name="marks_school_average">D’après l’école</string>
+    <string name="marks_method_description">L’application calcule la moyenne de chaque matière sur les dates choisies, puis fait la moyenne de ces résultats. Toutes les matières ont le même poids. La pondération s’applique aux notes de chaque matière.</string>
+    <string name="marks_school_description">La valeur scolaire est la moyenne des moyennes par matière publiées pour cette période.</string>
+    <string name="marks_undated">Sans date</string>
+    <string name="marks_expand">Développer</string>
+    <string name="marks_collapse">Réduire</string>
+    <string name="marks_point_corrected">Note corrigée</string>
+    <string name="marks_point_expired">Le délai de correction est écoulé</string>
+</resources>

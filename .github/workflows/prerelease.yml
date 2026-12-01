@@ -1,6 +1,6 @@
 name: Android pre-release
 
-# Отдельная сборка для non-main веток: debug APK и GitHub pre-release.
+# Отдельная сборка для non-main веток: подписанный preview APK и GitHub pre-release.
 # Не пересекается с android.yml (стабильные релизы и nightly из main).
 on:
   push:
@@ -20,6 +20,9 @@ on:
       - '.github/workflows/prerelease.yml'
       - '.github/workflows/android-emulator.yml'
       - '.github/scripts/test-phone.sh'
+      - '.github/scripts/verify-apk.sh'
+      - 'package.json'
+      - 'docs/releases/*-preview.md'
   workflow_dispatch:
 
 permissions:
@@ -53,8 +56,8 @@ jobs:
       - name: Set build version
         run: |
           set -eu
-          BASE="$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null | sed -E 's/^v([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
-          if [ -z "${BASE}" ]; then BASE="2.0.0"; fi
+          BASE="$(node -p "require('./package.json').version")"
+          [[ "$BASE" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
           VERSION_CODE="${GITHUB_RUN_NUMBER}"
           VERSION_NAME="${BASE}-preview.${VERSION_CODE}"
           {
@@ -62,6 +65,18 @@ jobs:
             echo "VERSION_NAME=${VERSION_NAME}"
           } >> "$GITHUB_ENV"
           echo "Сборка ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+
+      - name: Подготовить описание пререлиза
+        run: |
+          set -eu
+          NOTES="docs/releases/${VERSION_NAME%-preview.*}-preview.md"
+          {
+            if [[ -f "$NOTES" ]]; then cat "$NOTES"; fi
+            echo
+            echo "APK устанавливается рядом со стабильной версией. Для знакомства с дневником выберите «Предпросмотр без входа»."
+            echo
+            echo "Номер сборки — $VERSION_CODE."
+          } > "$RUNNER_TEMP/preview-notes.md"
 
       - name: Подготовить release-подпись
         # Один стабильный ключ на все пре-релизы: иначе эфемерный debug-keystore
@@ -88,41 +103,31 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run JVM tests and build debug APK
+      - name: Run JVM tests and build preview APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --warning-mode all testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon --warning-mode all testDebugUnitTest assemblePreview
 
       - name: Проверка подписи APK
-        run: |
-          set -eu
-          "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+        env:
+          RELEASE_CERT_SHA256: e48a8109a89918a577f90defe03da347c0d06973a256cf23e5b4ac29283925f0
+        run: bash .github/scripts/verify-apk.sh app/build/outputs/apk/preview/app-preview.apk ru.mesh.foss.debug
 
       - name: Prepare APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "mesh-ranker-${VERSION_NAME}.apk"
+        run: cp app/build/outputs/apk/preview/app-preview.apk "mesh-ranker-${VERSION_NAME}.apk"
 
       - name: Publish GitHub pre-release
         if: ${{ !startsWith(github.ref, 'refs/heads/codex/') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: preview-${{ github.run_number }}
+          tag_name: ${{ env.VERSION_NAME }}
           target_commitish: ${{ github.sha }}
-          name: MESH Ranker ${{ env.VERSION_NAME }}
-          body: |
-            Debug-сборка ветки `${{ github.ref_name }}` для проверки изменений
-            перед стабильным релизом.
-
-            - versionCode: `${{ env.VERSION_CODE }}`
-            - APK собран из текущей ветки, stable-тег не создаётся;
-            - список изменений — в коммитах ветки;
-            - debug applicationId, устанавливается рядом со стабильной версией;
-            - подпись стабильным ключом: следующий preview ставится поверх
-              предыдущего без переустановки (одноразовая переустановка нужна
-              только при переходе со старого preview с debug-подписью).
+          name: MESHFOSS ${{ env.VERSION_NAME }}
+          body_path: ${{ runner.temp }}/preview-notes.md
           prerelease: true
-          generate_release_notes: true
+          make_latest: false
           files: mesh-ranker-${{ env.VERSION_NAME }}.apk
           fail_on_unmatched_files: true
         env:

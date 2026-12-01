@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,6 +99,12 @@ internal fun BuildInformationHost(content: @Composable (MutableState<VersionTaps
 @Composable
 private fun VersionArtwork(onDismiss: () -> Unit) {
     var position by rememberSaveable { mutableIntStateOf(0) }
+    var playing by rememberSaveable { mutableStateOf(false) }
+    if (playing) {
+        BackHandler { playing = false }
+        ConstellationScreen(onBack = { playing = false })
+        return
+    }
     val resolver = LocalContext.current.contentResolver
     val reducedMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     val phase by animateFloatAsState(
@@ -110,7 +117,8 @@ private fun VersionArtwork(onDismiss: () -> Unit) {
     Box(Modifier.fillMaxSize().testTag("build-artwork").background(colors.surfaceContainerLowest), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()
             .semantics { contentDescription = "MESHFOSS" }
-            .clickable(role = Role.Button, onClickLabel = Words.ChangeColors.text) { position++ }) {
+            .combinedClickable(role = Role.Button, onClickLabel = Words.ChangeColors.text,
+                onLongClick = { playing = true }, onClick = { position++ })) {
             val r = size.minDimension * 0.39f
             val step = floor(phase).toInt()
             fun ink(offset: Int) = lerp(pigments[(step + offset) % pigments.size],

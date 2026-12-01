@@ -1,0 +1,12 @@
+<resources>
+    <string name="marks_method">Az átlag számítása</string>
+    <string name="marks_local_average">A jegyek alapján</string>
+    <string name="marks_school_average">Az iskola adatai alapján</string>
+    <string name="marks_method_description">Az alkalmazás először tantárgyanként átlagolja a kiválasztott időszak jegyeit, majd ezek átlagát veszi. Minden tantárgy súlya azonos. A súlyozás az egyes tantárgyak jegyeire vonatkozik.</string>
+    <string name="marks_school_description">Az iskolai érték az erre az időszakra közzétett tantárgyi átlagok átlaga.</string>
+    <string name="marks_undated">Dátum nélkül</string>
+    <string name="marks_expand">Kibontás</string>
+    <string name="marks_collapse">Összecsukás</string>
+    <string name="marks_point_corrected">Javított jegy</string>
+    <string name="marks_point_expired">A javítás határideje lejárt</string>
+</resources>

@@ -155,6 +155,17 @@ class PhoneDemoTest {
         visible(row)
     }
 
+    @Test fun diaryShortcutsOpenGradesAndGiftCatalogue() {
+        visible(hasTestTag("dashboard-shortcut-marks")).performClick()
+        destination("marks")
+        data(Words.ByDate.text)
+        back()
+        destination("dashboard")
+        visible(hasTestTag("dashboard-shortcut-gifts")).performClick()
+        destination("services")
+        data(Words.GiftStore.text)
+    }
+
     @Test fun dayCardOpensScheduleForTheChosenDay() {
         fun checkDay(control: String, day: Words) {
             visible(hasTestTag("dashboard-day-$control")).performClick()
@@ -391,6 +402,21 @@ class PhoneDemoTest {
         data("Демо-участник", substring = true)
         back()
         destination("dashboard")
+    }
+
+    @Test fun giftPurchaseNeedsConfirmationAndAppearsInDemoHistory() {
+        open("services")
+        clickText(serviceTitles().toMap().getValue("GIFTS"))
+        data("★ 90")
+        clickText(Words.StarSend.text)
+        clickText(Words.StarSelf.text)
+        data("${Words.StarBalance.text}   90 → 80 ★")
+        clickText(Words.Cancel.text)
+        clickText(Words.StarSelf.text)
+        clickText(Words.StarDemoSend.text)
+        data("★ 80")
+        data("Звезда")
+        data("Демо Ученик")
     }
 
     @Test fun directoryCanRecoverFromAnUnknownDemoCode() {

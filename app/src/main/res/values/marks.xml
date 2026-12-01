@@ -1,0 +1,12 @@
+<resources>
+    <string name="marks_method">Как рассчитан балл</string>
+    <string name="marks_local_average">По оценкам</string>
+    <string name="marks_school_average">По данным школы</string>
+    <string name="marks_method_description">Приложение вычисляет среднее по каждому предмету за выбранные даты, затем усредняет эти значения. У каждого предмета одинаковый вес. Переключатель «Учитывать веса» влияет на оценки внутри предмета.</string>
+    <string name="marks_school_description">Среднее по данным школы рассчитано по опубликованным предметным баллам за этот период.</string>
+    <string name="marks_undated">Без даты</string>
+    <string name="marks_expand">Развернуть</string>
+    <string name="marks_collapse">Свернуть</string>
+    <string name="marks_point_corrected">Точка исправлена</string>
+    <string name="marks_point_expired">Срок исправления истёк</string>
+</resources>

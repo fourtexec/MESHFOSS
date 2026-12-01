@@ -1,5 +1,8 @@
 package ru.mesh.foss.feature.services
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +30,7 @@ internal fun serviceTitles() = Section.entries.map { it.name to it.label.text }
 
 private data class Entry(val title: String?, val details: List<String?>, val link: String? = null)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SchoolServicesScreen(client: MeshClient, studentId: String?, personId: String?, child: org.json.JSONObject?, initial: String? = null) {
     var selected by rememberSaveable(initial) { mutableStateOf(Section.entries.firstOrNull { it.name == initial } ?: Section.EVENTS) }
@@ -35,7 +40,11 @@ internal fun SchoolServicesScreen(client: MeshClient, studentId: String?, person
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Section.entries.forEach { section ->
-                GlassFilterChip(selected == section, { selected = section }, { Text(section.label.text) })
+                val requester = remember { BringIntoViewRequester() }
+                var placed by remember { mutableStateOf(false) }
+                GlassFilterChip(selected == section, { selected = section }, { Text(section.label.text) },
+                    Modifier.onPlaced { placed = true }.bringIntoViewRequester(requester))
+                if (placed && selected == section) LaunchedEffect(section) { requester.bringIntoView() }
             }
         }
         if (selected == Section.HEALTH) {
