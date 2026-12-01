@@ -19,6 +19,8 @@ on:
       - 'gradlew'
       - 'gradlew.bat'
       - '.github/workflows/android.yml'
+      - '.github/workflows/android-emulator.yml'
+      - '.github/scripts/test-phone.sh'
   pull_request:
     branches: [main]
     paths:
@@ -30,6 +32,8 @@ on:
       - 'gradlew'
       - 'gradlew.bat'
       - '.github/workflows/android.yml'
+      - '.github/workflows/android-emulator.yml'
+      - '.github/scripts/test-phone.sh'
   workflow_dispatch:
 
 permissions:
@@ -75,9 +79,16 @@ jobs:
           fi
           echo "skip=${SKIP}" >> "$GITHUB_OUTPUT"
 
+  emulator:
+    needs: release-guard
+    if: needs.release-guard.outputs.skip != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-emulator.yml
+
   build:
     name: APK (Kotlin)
-    needs: release-guard
+    needs: [release-guard, emulator]
     if: needs.release-guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -101,6 +112,9 @@ jobs:
               # Релиз: версия берётся из тэга (v2.0.0 → 2.0.0).
               VERSION_NAME="${GITHUB_REF_NAME#v}"
               if [ "${GITHUB_EVENT_NAME}" = "push" ]; then PUBLISH="release"; fi
+              ;;
+            refs/pull/*)
+              VERSION_NAME="$(node -p "require('./package.json').version")-rc.${VERSION_CODE}"
               ;;
             *)
               # База версии — ближайший тег vX.Y.Z (суффиксы -beta и т.п. отрезаем).
@@ -166,13 +180,53 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon --warning-mode all testDebugUnitTest assembleRelease
 
-      - name: Проверка подписи APK
+      - name: Проверка подписи и манифеста release APK
+        env:
+          # SHA-256 публичного сертификата опубликованного APK v3.0.0.
+          RELEASE_CERT_SHA256: e48a8109a89918a577f90defe03da347c0d06973a256cf23e5b4ac29283925f0
         run: |
-          set -eu
-          "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/mesh-signature.txt"
+          # Build Tools 37 uses "V2 Signer:"; older versions use "Signer #1".
+          signer="$(awk '/^(V[0-9.]+ Signer:|Signer #[0-9]+) certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/mesh-signature.txt" | sort -u)"
+          if [[ "$signer" != "$RELEASE_CERT_SHA256" ]]; then
+            echo "::error::Сертификат APK отличается от опубликованной версии MESHFOSS"
+            exit 1
+          fi
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/mesh-manifest.xml"
+          python3 - "$RUNNER_TEMP/mesh-manifest.xml" <<'PYTHON'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          manifest = ET.parse(sys.argv[1]).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          if manifest.get("package") != "ru.mesh.foss":
+              sys.exit("Unexpected release application ID")
+          if (manifest.get(android + "versionName"), manifest.get(android + "versionCode")) != (
+              os.environ["VERSION_NAME"], os.environ["VERSION_CODE"]
+          ):
+              sys.exit("Unexpected release version")
+          app = manifest.find("application")
+          if app is None:
+              sys.exit("Missing application in release manifest")
+          for flag in ("debuggable", "testOnly"):
+              if app.get(android + flag, "false").lower() != "false":
+                  sys.exit(f"Release APK enables android:{flag}")
+          PYTHON
 
       - name: Подготовить APK для релиза
         run: cp app/build/outputs/apk/release/app-release.apk "mesh-ranker-${VERSION_NAME}.apk"
+
+      - name: Signed phone test candidate
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshfoss-phone-candidate
+          path: mesh-ranker-${{ steps.version.outputs.version_name }}.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Релиз по тэгу
         # Новая версия создаётся только по тэгу v*.

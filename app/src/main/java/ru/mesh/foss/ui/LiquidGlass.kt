@@ -62,6 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -149,11 +150,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.tanh
 
 /**
  * «Жидкое стекло» ([Design.LIQUID]) в духе iOS 26 Liquid Glass.
@@ -992,50 +989,20 @@ fun LiquidButton(
         Row(
             modifier = modifier
                 .alpha(if (enabled) 1f else 0.62f)
-                .then(
-                    if (enabled) {
-                        Modifier.graphicsLayer {
-                            val progress = interactiveHighlight.pressProgress
-                            if (progress > 0.002f) {
-                                val w = size.width
-                                val h = size.height.coerceAtLeast(1f)
-                                val scale = lerpFloat(1f, 1f + 3f.dp.toPx() / h, progress)
-                                val maxOffset = size.minDimension.coerceAtLeast(1f)
-                                val offset = interactiveHighlight.offset
-                                translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
-                                translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
-                                val maxDragScale = 3f.dp.toPx() / h
-                                val offsetAngle = atan2(offset.y, offset.x)
-                                val maxDim = size.maxDimension.coerceAtLeast(1f)
-                                scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / maxDim) * (w / h).coerceAtMost(1f)
-                                scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / maxDim) * (h / w).coerceAtMost(1f)
-                            }
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
                 .liquidGlass(shape = shape, tint = resolvedTint, elevation = if (dark) 6.dp else 4.dp, refract = false)
-                .then(
-                    if (enabled) {
-                        Modifier
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                                role = Role.Button,
-                                onClick = onClick
-                            )
-                            .then(interactiveHighlight.modifier)
-                            .then(interactiveHighlight.gestureModifier)
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = null,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick
                 )
+                .then(if (enabled) interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier) else Modifier)
                 .heightIn(min = height)
                 .padding(contentPadding),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            content = content
+            content = { CenteredButtonContent(content) }
         )
     }
 }
@@ -1201,77 +1168,14 @@ fun LiquidSegmentedTabs(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = Liquid.isDark(scheme.background)
-    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .liquidGlass(shape = Liquid.BarShape, elevation = 6.dp, refract = false)
-            .padding(3.dp)
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val count = options.size.coerceAtLeast(1)
-            val itemWidth = maxWidth / count
-            val localDensity = LocalDensity.current
-            val itemWidthPx = with(localDensity) { itemWidth.toPx() }
-            val lensOffsetPx by animateFloatAsState(
-                targetValue = selectedIndex * itemWidthPx,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
-                label = "liquidSegmentOffset"
-            )
-            if (options.isNotEmpty()) {
-                Box(
-                    Modifier
-                        .offset { IntOffset(lensOffsetPx.roundToInt(), 0) }
-                        .width(itemWidth)
-                        .fillMaxHeight()
-                        .liquidGlass(
-                            shape = Liquid.LensShape,
-                            tint = scheme.primary.copy(alpha = if (dark) 0.24f else 0.16f),
-                            elevation = 3.dp,
-                            refract = false
-                        )
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                options.forEach { (key, label) ->
-                    val on = key == selected
-                    val textColor by animateColorAsState(
-                        if (on) scheme.primary else scheme.onSurface,
-                        tween(180),
-                        label = "liquidSegmentText"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(Liquid.LensShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onSelect(key) }
-                            .padding(horizontal = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = textColor,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
+    val labels = options.toMap()
+    ConnectedSelector(
+        options = options.map { it.first },
+        selected = selected,
+        onSelect = onSelect,
+        label = { labels.getValue(it) },
+        modifier = modifier,
+    )
 }
 
 /**
@@ -1531,7 +1435,7 @@ fun LiquidTabBar(items: List<BarNavItem>, selected: String, onSelect: (String) -
                             .fillMaxHeight()
                             // Без clip: иначе скруглённая «линза» срезает края
                             // длинных подписей («Расписание») на узких экранах.
-                            .clickable(interactionSource = sources[i], indication = null) { onSelect(item.key) }
+                            .testTag("nav-${item.key}").clickable(interactionSource = sources[i], indication = null) { onSelect(item.key) }
                             .padding(horizontal = 1.dp)
                     ) {
                         Icon(item.icon, contentDescription = item.label, tint = ink, modifier = Modifier.size(24.dp))
@@ -1652,7 +1556,7 @@ fun LiquidNavRail(
                         .fillMaxWidth()
                         .height(56.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(fill)
+                        .background(fill).testTag("nav-${item.key}")
                         .clickable { onSelect(item.key) }
                         .padding(horizontal = 2.dp),
                     verticalArrangement = Arrangement.Center,

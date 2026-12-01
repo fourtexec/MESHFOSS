@@ -12,7 +12,7 @@ val buildVersionCode = providers.environmentVariable("VERSION_CODE").orNull
     ?: 1
 val buildVersionName = providers.environmentVariable("VERSION_NAME").orNull
     ?.takeIf { it.isNotBlank() }
-    ?: "3.0.0"
+    ?: "3.1.0"
 
 // Постоянная release-подпись из GitHub Actions secrets.
 val signingStorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -38,6 +38,7 @@ android {
 
     defaultConfig {
         applicationId = "ru.mesh.foss"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 37
         versionCode = buildVersionCode
@@ -150,6 +151,12 @@ dependencies {
     implementation(libs.androidx.media3.ui)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 
     testImplementation(libs.junit)
     testImplementation(libs.json) // org.json для JVM-тестов ядра

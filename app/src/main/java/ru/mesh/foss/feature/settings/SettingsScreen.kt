@@ -14,10 +14,8 @@ import ru.mesh.foss.app.MarkAlertsWorker
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -40,7 +38,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit) {
+internal fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?, onLogout: () -> Unit, buildInfo: MutableState<VersionTaps>) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var markAlerts by remember(store) { mutableStateOf(store.markAlertsEnabled && MarkAlertsWorker.permitted(context)) }
@@ -60,7 +58,9 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
     // глобально через CompositionLocal из MeshRankerTheme.
     val prefs = remember(context) { context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE) }
     val applyTheme = LocalAppTheme.current
-    var theme by remember { mutableStateOf(prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID) }
+    var savedTheme by remember { mutableStateOf(prefs.getString("theme_id", null)) }
+    val theme = AppTheme.resolvedId(savedTheme, LocalDesign.current)
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     var customName by remember { mutableStateOf(prefs.getString("custom_theme_name", "") ?: "") }
     var customColors by remember {
         mutableStateOf(prefs.getString("theme_colors", "67E8F9,071923,102A3A") ?: "67E8F9,071923,102A3A")
@@ -89,13 +89,12 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                 onSelect = { section = it }
             )
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                sections.forEach { (id, title) ->
-                    item(key = id) {
-                        GlassFilterChip(selected = section == id, onClick = { section = id }, label = { Text(title) })
-                    }
-                }
-            }
+            ConnectedSelector(
+                options = sections.map { it.first },
+                selected = section,
+                onSelect = { section = it },
+                label = sections.toMap()::getValue
+            )
         }
         Spacer(Modifier.height(8.dp))
         key(section) {
@@ -156,11 +155,11 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         pair.forEach { id ->
                                             val selected = theme == id
-                                            val palette = if (id == "dynamic") MaterialTheme.colorScheme else AppTheme.colors(id, customColors)
+                                            val palette = if (id == "dynamic") MaterialTheme.colorScheme else AppTheme.colors(id, customColors, systemDark)
                                             Row(
                                                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
                                                     .selectionPane(MaterialTheme.shapes.medium, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                                                    .selectable(selected, role = Role.RadioButton) { theme = id; applyTheme(id) }
+                                                    .selectable(selected, role = Role.RadioButton) { savedTheme = id; applyTheme(id) }
                                                     .padding(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -214,6 +213,8 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                         ExpressiveAppearanceSettings()
                     }
                     "app" -> {
+                        AboutApp(buildInfo)
+                        Spacer(Modifier.height(8.dp))
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 ExpressiveSectionHeader(title = Words.Application.text)
@@ -240,14 +241,6 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                 if (markAlerts && !client.previewMode) NotificationSettings(store)
                                 ru.mesh.foss.feature.schedule.SchedulePreferences(prefs)
                                 SyncSettings(prefs)
-                                Text(Words.ExpressiveCredit.text,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.clickable {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,
-                                            Uri.parse("https://github.com/ametistik1337/mesh_expressive"))) }
-                                    }.padding(vertical = 8.dp))
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -289,11 +282,12 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                     )
                                 }
                                 if (moskvenokLog) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        GlassOutlinedButton(onClick = { showMoskvenokLog = true }) {
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        GlassOutlinedButton(modifier = Modifier.weight(1f).fillMaxHeight(), onClick = { showMoskvenokLog = true }) {
                                             Text(Words.ShowMoskvenokLog.text)
                                         }
                                         GlassOutlinedButton(
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
                                             onClick = {
                                                 MeshLogStore.clear()
                                                 showMoskvenokLog = false
@@ -306,47 +300,21 @@ fun SettingsScreen(store: SessionStore, client: MeshClient, profile: JSONObject?
                                 Spacer(Modifier.height(8.dp))
                                 ExpressiveSectionHeader(title = Words.UpdateChannel.text)
                                 Spacer(Modifier.height(4.dp))
-                                // Content-lambda ButtonGroup не @Composable — переводим заранее.
-                                val releasesLabel = Words.Stable.text
-                                val prereleasesLabel = Words.PreReleases.text
-                                if (LocalDesign.current == Design.LIQUID) {
-                                    LiquidSegmentedTabs(
-                                        options = listOf(
-                                            UpdateChecker.CHANNEL_RELEASES to releasesLabel,
-                                            UpdateChecker.CHANNEL_PRERELEASES to prereleasesLabel
-                                        ),
-                                        selected = updateChannel,
-                                        onSelect = { next ->
-                                            updateChannel = next
-                                            prefs.edit().putString("update_channel", next).apply()
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                } else {
-                                    ButtonGroup(
-                                        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        toggleableItem(
-                                            checked = updateChannel == UpdateChecker.CHANNEL_RELEASES,
-                                            label = releasesLabel,
-                                            onCheckedChange = {
-                                                updateChannel = UpdateChecker.CHANNEL_RELEASES
-                                                prefs.edit().putString("update_channel", UpdateChecker.CHANNEL_RELEASES).apply()
-                                            },
-                                            weight = 1f
-                                        )
-                                        toggleableItem(
-                                            checked = updateChannel == UpdateChecker.CHANNEL_PRERELEASES,
-                                            label = prereleasesLabel,
-                                            onCheckedChange = {
-                                                updateChannel = UpdateChecker.CHANNEL_PRERELEASES
-                                                prefs.edit().putString("update_channel", UpdateChecker.CHANNEL_PRERELEASES).apply()
-                                            },
-                                            weight = 1f
-                                        )
-                                    }
+                                val channels = listOf(
+                                    UpdateChecker.CHANNEL_RELEASES to Words.Stable.text,
+                                    UpdateChecker.CHANNEL_PRERELEASES to Words.PreReleases.text
+                                )
+                                val selectChannel: (String) -> Unit = { channel ->
+                                    updateChannel = channel
+                                    prefs.edit().putString("update_channel", channel).apply()
                                 }
+                                if (LocalDesign.current == Design.LIQUID) {
+                                    LiquidSegmentedTabs(options = channels, selected = updateChannel, onSelect = selectChannel)
+                                } else {
+                                    ConnectedSelector(options = channels.map { it.first }, selected = updateChannel,
+                                        onSelect = selectChannel, label = channels.toMap()::getValue)
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     Words.IncludesBetaRcAndNightlyBuildsCheckManually.text,
                                     style = MaterialTheme.typography.bodySmall,

@@ -36,8 +36,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -86,7 +84,7 @@ import ru.mesh.foss.ui.GlassCard
 import ru.mesh.foss.ui.ExpressiveLoading
 import ru.mesh.foss.ui.GlassOutlinedButton
 import ru.mesh.foss.ui.LiquidModalScope
-import ru.mesh.foss.ui.LiquidSegmentedTabs
+import ru.mesh.foss.ui.ConnectedSelector
 import ru.mesh.foss.ui.LocalDesign
 import ru.mesh.foss.ui.LocalLiquidBottomPadding
 import java.util.Locale
@@ -615,31 +613,16 @@ private fun <T> Set<T>.toggle(value: T): Set<T> =
 
 @Composable
 private fun OlympiadTabs(selected: OlympiadTab, onSelect: (OlympiadTab) -> Unit) {
-    val options = listOf(
+    val labels = mapOf(
         OlympiadTab.MY to Words.MyOlympiads.text,
         OlympiadTab.ALL to Words.AllOlympiads.text,
     )
-    if (LocalDesign.current == Design.LIQUID) {
-        LiquidSegmentedTabs(
-            options = options.map { (tab, label) -> tab.name to label },
-            selected = selected.name,
-            onSelect = { key -> onSelect(OlympiadTab.valueOf(key)) },
-        )
-    } else {
-        ButtonGroup(
-            overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            options.forEach { (tab, label) ->
-                toggleableItem(
-                    checked = selected == tab,
-                    label = label,
-                    onCheckedChange = { onSelect(tab) },
-                    weight = 1f,
-                )
-            }
-        }
-    }
+    ConnectedSelector(
+        options = labels.keys.toList(),
+        selected = selected,
+        onSelect = onSelect,
+        label = { labels.getValue(it) },
+    )
 }
 
 @Composable
@@ -950,27 +933,16 @@ private fun OlympiadDetailBody(
 
 @Composable
 private fun OlympiadDetailTabs(selected: String, onSelect: (String) -> Unit) {
-    val options = listOf(
+    val labels = mapOf(
         DETAIL_ABOUT to Words.OlympiadAbout.text,
         DETAIL_RESULTS to Words.OlympiadResults.text,
     )
-    if (LocalDesign.current == Design.LIQUID) {
-        LiquidSegmentedTabs(options = options, selected = selected, onSelect = onSelect)
-    } else {
-        ButtonGroup(
-            overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            options.forEach { (key, label) ->
-                toggleableItem(
-                    checked = selected == key,
-                    label = label,
-                    onCheckedChange = { onSelect(key) },
-                    weight = 1f,
-                )
-            }
-        }
-    }
+    ConnectedSelector(
+        options = labels.keys.toList(),
+        selected = selected,
+        onSelect = onSelect,
+        label = { labels.getValue(it) },
+    )
 }
 
 @Composable

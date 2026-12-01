@@ -28,8 +28,12 @@ import java.util.concurrent.Executors
 class DemoMeshServer(
     private val seed: Long = 20_261_012L,
     private val classSize: Int = 26,
-    var tokenLifetime: Int = 3
+    var tokenLifetime: Int = 3,
+    private val onRequest: ((Request) -> Reply?)? = null,
 ) {
+    data class Request(val method: String, val target: String, val body: String, val profile: String, val subsystem: String)
+    data class Reply(val status: Int = 200, val text: String = "{}", val contentType: String = "application/json")
+
 
     companion object {
         const val UUID_ME = "11111111-1111-4111-8111-111111111111"
@@ -410,6 +414,10 @@ class DemoMeshServer(
                     String(buffer, 0, read, Charsets.UTF_8)
                 } else {
                     ""
+                }
+                onRequest?.invoke(Request(method, path, body, profileId, subsystem))?.let { reply ->
+                    respondRaw(socket, reply.status, reply.contentType, reply.text)
+                    return
                 }
                 val token = authorization.removePrefix("Bearer").trim().ifBlank { authToken }
                 val bothAuth = authorization.isNotBlank() && authToken.isNotBlank()

@@ -43,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.Modifier
@@ -51,7 +52,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -89,10 +97,11 @@ class MainActivity : FragmentActivity() {
 fun MeshRankerTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mesh_settings", android.content.Context.MODE_PRIVATE) }
-    var themeId by remember { mutableStateOf(prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID) }
+    var savedTheme by remember { mutableStateOf(prefs.getString("theme_id", null)) }
     var themeColors by remember { mutableStateOf(prefs.getString("theme_colors", null)) }
     var design by remember { mutableStateOf(Design.migrate(prefs)) }
     var appearance by remember(prefs) { mutableStateOf(Appearance.load(prefs)) }
+    val themeId = AppTheme.resolvedId(savedTheme, design)
     val liquid = design == Design.LIQUID
     val language = UiLanguage.code
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -107,7 +116,7 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
                 AppTheme.colors(if (dark) AppTheme.DEFAULT_ID else "light", null)
             }
         } else {
-            AppTheme.colors(themeId, themeColors)
+            AppTheme.colors(themeId, themeColors, dark)
         }
     }
     // Material 3 Expressive shapes: базовые токены + «увеличенные» выраженные скругления.
@@ -127,7 +136,7 @@ fun MeshRankerTheme(content: @Composable () -> Unit) {
     }
 
     val applyTheme: (String) -> Unit = { id ->
-        themeId = id
+        savedTheme = id
         prefs.edit().putString("theme_id", id).apply()
         // Перечитываем пользовательские цвета: их могли изменить в настройках.
         themeColors = prefs.getString("theme_colors", null)
@@ -538,8 +547,12 @@ fun MainScaffold(
         scheduleDate = scheduleDate,
     )
 
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     fun navigateTo(next: NavState) {
         if (next == currentState()) return
+        focus.clearFocus(force = true)
+        keyboard?.hide()
         MeshLog.log("NAV", "${currentTab} -> ${next.tab}")
         backStack.add(currentState())
         currentTab = next.tab
@@ -603,7 +616,8 @@ fun MainScaffold(
     // Плавающий M3E-док живёт поверх контента, как UnifiedBottomBar в owenclave:
     // в Scaffold.bottomBar он оставлял широкую непрозрачную полосу снизу.
     val plainDock = !sideNav && !liquid
-    val dockClearance = 96.dp
+    val density = LocalDensity.current
+    var dockClearance by remember(density) { mutableStateOf(96.dp) }
     // Состав панели редактируется в «Ещё». По умолчанию — четыре частых раздела;
     // панель всегда содержит не больше четырёх вкладок + «Ещё». Благодаря
     // weight(1f) в таб-барах меньшее число вкладок распределяется поровну.
@@ -626,10 +640,24 @@ fun MainScaffold(
             navigateTo(NavState(tab = key))
         }
     }
+    val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val isDetail = backStack.isNotEmpty() && (backStack.last().tab == "search" ||
+        currentTab == "search" || currentTab == "settings" || serviceTarget != null ||
+        marksSubjectId != null || scheduleDate != null || currentTab == "homeworks" && backStack.last().tab == "dashboard")
+    val up: (@Composable () -> Unit)? = if (isDetail) {
+        { IconButton(onClick = { dispatcher?.onBackPressed() }) {
+            Icon(painterResource(R.drawable.ic_back_diary), Words.NavigateBack.text)
+        } }
+    } else null
     val topActions: @Composable RowScope.() -> Unit = {
         if (isPreview) {
-            TextButton(onClick = onLogout) {
-                Text("✕ ${Words.PreviewMode.text}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onLogout) {
+                Icon(painterResource(R.drawable.ic_close_preview), "${Words.Exit.text} · ${Words.PreviewMode.text}")
+            }
+        }
+        if (currentTab != "search") {
+            IconButton(onClick = { navigateTo(NavState(tab = "search")) }) {
+                Icon(painterResource(R.drawable.ic_nav_search), Words.OlympiadSearch.text)
             }
         }
         if (currentTab == "marks" && marksSubjectId != null) {
@@ -641,13 +669,14 @@ fun MainScaffold(
                 Text(Words.Ranking.text)
             }
         }
-        IconButton(onClick = { navigateTo(NavState(tab = "settings")) }) {
+        if (currentTab != "settings") IconButton(onClick = { navigateTo(NavState(tab = "settings")) }) {
             Icon(
                 painter = painterResource(R.drawable.ic_settings),
                 contentDescription = Words.SettingsAndProfile.text
             )
         }
     }
+    BuildInformationHost { buildInfo ->
     Row(Modifier.fillMaxSize()) {
         if (sideNav) {
             AppSideNavigation(
@@ -705,14 +734,15 @@ fun MainScaffold(
                 return@Scaffold
             }
             if (liquid) {
-                LiquidTopBar(screenTitle, topActions)
+                LiquidTopBar(screenTitle, topActions, up)
                 return@Scaffold
             }
             TopAppBar(
+                navigationIcon = { up?.invoke() },
                 title = {
                     Text(
                         screenTitle,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (currentTab == "dashboard") MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -768,6 +798,7 @@ fun MainScaffold(
             val tabOrder = navLayout.bottom + "more"
             fun tabIndex(key: String): Int =
                 tabOrder.indexOf(key).let { if (it >= 0) it else Int.MAX_VALUE }
+            val diaryState = key(store, studentId, isPreview) { rememberSaveableStateHolder() }
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
@@ -789,13 +820,16 @@ fun MainScaffold(
                 },
                 modifier = Modifier.fillMaxSize()
             ) { tab ->
+                Box(Modifier.fillMaxSize().testTag("screen-$tab")) {
                 when (tab) {
-                    "dashboard", "search" -> DashboardScreen(client, studentId,
+                    "dashboard", "search" -> diaryState.SaveableStateProvider(tab) {
+                        DashboardScreen(client, studentId,
                         open = { navigateTo(NavState(tab = it)) },
                         openSchedule = { navigateTo(NavState(tab = "schedule", scheduleDate = it)) },
                         openHomework = { navigateTo(NavState(tab = "homeworks", target = it)) },
                         openSubject = { id, name -> navigateTo(NavState(tab = "marks", marksSubjectId = id, marksSubjectName = name)) },
                         openService = { navigateTo(NavState(tab = "services", service = it)) }, search = tab == "search")
+                    }
                     "ranking" -> RankingScreen(
                         store,
                         client,
@@ -848,7 +882,8 @@ fun MainScaffold(
                     "services" -> SchoolServicesScreen(client, studentId, personId, profile?.optJSONObject("defaultChild"), serviceTarget)
                     "portfolio" -> PortfolioScreen(client, personId)
                     "food" -> FoodScreen(store, client, personId)
-                    "settings" -> SettingsScreen(store, client, profile, onLogout)
+                    "settings" -> SettingsScreen(store, client, profile, onLogout, buildInfo)
+                }
                 }
             }
             if (plainDock) {
@@ -856,7 +891,8 @@ fun MainScaffold(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = bottomInset + 24.dp),
+                        .padding(bottom = bottomInset + 24.dp)
+                        .onSizeChanged { dockClearance = with(density) { it.height.toDp() } + 32.dp },
                     items = navItems,
                     selected = bottomSelected,
                     onSelect = ::onBottomSelect
@@ -864,6 +900,7 @@ fun MainScaffold(
             }
         }
         }
+    }
     }
     }
 
@@ -997,6 +1034,7 @@ private fun AppSideNavigation(
     ) {
         items.forEach { item ->
             NavigationRailItem(
+                modifier = Modifier.testTag("nav-${item.key}"),
                 selected = item.key == selected,
                 onClick = { onSelect(item.key) },
                 icon = {
@@ -1027,55 +1065,38 @@ private fun MeshFloatingDock(
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    // toShape() is @Composable in material3 — вызываем один раз в теле композабла.
-    val selectedShape = MaterialShapes.Cookie9Sided.toShape()
     val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val itemStep = 48.dp + 2.dp
-    val indicatorOffset by animateDpAsState(
-        targetValue = itemStep * selectedIndex,
-        animationSpec = motion.defaultSpatialSpec<Dp>(),
-        label = "dockIndicator"
-    )
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(32.dp),
+        modifier = modifier.widthIn(max = 480.dp).fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = scheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp
     ) {
-        Box(Modifier.padding(8.dp)) {
-            // M3E-индикатор переезжает между вкладками, как в expressive navigation.
-            Box(
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .size(48.dp)
-                    .clip(selectedShape)
-                    .background(scheme.primaryContainer)
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)) {
+            val width = maxWidth / items.size.coerceAtLeast(1)
+            val offset by animateDpAsState(width * selectedIndex, motion.defaultSpatialSpec(), label = "dockIndicator")
+            Box(Modifier.offset(x = offset).width(width).height(32.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 48.dp, height = 32.dp).clip(CircleShape).background(scheme.secondaryContainer))
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 items.forEach { (key, label, iconRes) ->
-                    val content by animateColorAsState(
-                        targetValue = if (key == selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        animationSpec = motion.defaultEffectsSpec<Color>(),
-                        label = "dockItemContent"
-                    )
-                    Surface(
-                        onClick = { onSelect(key) },
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color = Color.Transparent,
-                        contentColor = content
+                    val isSelected = key == selected
+                    val ink = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().testTag("nav-$key").clip(MaterialTheme.shapes.medium)
+                            .semantics { this.selected = isSelected }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(key) }
+                            .heightIn(min = 52.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(iconRes),
-                                contentDescription = label,
-                                modifier = Modifier.size(24.dp)
-                            )
+                        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(iconRes), null, Modifier.size(22.dp), tint = ink)
                         }
+                        Text(label, style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (key == selected) FontWeight.Bold else FontWeight.Medium,
+                            color = scheme.onSurface, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1114,7 +1135,7 @@ private fun MoreSheetContent(
                     MoreTabTile(
                         label = NavTabs.label(key),
                         iconRes = NavTabs.icon(key),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).testTag("nav-$key")
                     ) { onOpen(key) }
                 }
                 if (row.size == 1) {
@@ -1211,7 +1232,8 @@ fun LoginScreen(
             Words.SignInToMesh.text,
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(12.dp))
 
@@ -1220,17 +1242,15 @@ fun LoginScreen(
         QrLoginPanel(store = store, onLogin = onLogin, loading = loading, restoreSession = restoreSession)
 
         Spacer(Modifier.height(12.dp))
-        val liquid = LocalDesign.current == Design.LIQUID
         GlassOutlinedButton(
             onClick = onPreview,
             enabled = !loading,
-            shape = if (liquid) Liquid.ButtonShape else MaterialTheme.shapes.extraLarge,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 56.dp)
         ) {
-            Text(Words.PreviewWithoutSignIn.text, style = MaterialTheme.typography.titleSmall)
+            Text(Words.PreviewWithoutSignIn.text, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
 
         Spacer(Modifier.height(12.dp))

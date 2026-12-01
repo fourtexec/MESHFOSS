@@ -29,14 +29,14 @@ internal data class Appearance(
     val speed: Float = 55f,
     val wind: Float = 15f,
     val size: Float = 1f,
-    val startTab: String = "ranking",
+    val startTab: String = "dashboard",
 ) {
     fun sanitized() = copy(
         wallpaper = wallpaper?.takeIf { WALLPAPER.matches(it) },
         dim = dim.bounded(0f, .9f, .35f), blur = blur.bounded(0f, 32f, 0f),
         cardOpacity = cardOpacity.bounded(.4f, 1f, 1f), count = count.coerceIn(10, 150),
         speed = speed.bounded(15f, 180f, 55f), wind = wind.bounded(-100f, 100f, 15f),
-        size = size.bounded(.5f, 2f, 1f), startTab = startTab.takeIf { it in NavTabs.ALL } ?: "ranking"
+        size = size.bounded(.5f, 2f, 1f), startTab = startTab.takeIf { it in NavTabs.ALL } ?: "dashboard"
     )
 
     fun save(prefs: SharedPreferences) {
@@ -58,7 +58,7 @@ internal data class Appearance(
             shape = WeatherShape.entries.find { it.name == prefs.getString("weather_shape", null) } ?: WeatherShape.SNOW,
             overCards = prefs.getBoolean("weather_front", false), count = prefs.getInt("weather_count", 55),
             speed = prefs.getFloat("weather_speed", 55f), wind = prefs.getFloat("weather_wind", 15f),
-            size = prefs.getFloat("weather_size", 1f), startTab = prefs.getString("start_tab", "ranking") ?: "ranking"
+            size = prefs.getFloat("weather_size", 1f), startTab = prefs.getString("start_tab", "dashboard") ?: "dashboard"
         ).sanitized()
     }
 }

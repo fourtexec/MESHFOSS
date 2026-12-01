@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
@@ -20,6 +21,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Switch
@@ -32,6 +34,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -150,6 +153,15 @@ internal fun Modifier.dialogGlass(shape: Shape = MaterialTheme.shapes.extraLarge
     }
 }
 
+private val defaultButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+
+@Composable
+internal fun RowScope.CenteredButtonContent(content: @Composable RowScope.() -> Unit) {
+    ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)) {
+        content(this@CenteredButtonContent)
+    }
+}
+
 /**
  * Основная кнопка: в [Design.LIQUID] — настоящая капсула из `Kyant0/AndroidLiquidGlass`
  * (`LiquidButton`) с преломлением, вибрацией цвета и бликом под пальцем.
@@ -161,7 +173,7 @@ fun GlassButton(
     enabled: Boolean = true,
     shape: Shape = MaterialTheme.shapes.large,
     tint: Color = Color.Unspecified,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = defaultButtonPadding,
     content: @Composable RowScope.() -> Unit
 ) {
     if (LocalDesign.current == Design.LIQUID) {
@@ -180,7 +192,7 @@ fun GlassButton(
         val plainShape = if (shape == MaterialTheme.shapes.large) CircleShape else shape
         Button(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
             shape = plainShape,
             colors = if (tint.isSpecified) {
@@ -189,7 +201,7 @@ fun GlassButton(
                 ButtonDefaults.buttonColors()
             },
             contentPadding = contentPadding,
-            content = content
+            content = { CenteredButtonContent(content) }
         )
     }
 }
@@ -204,7 +216,7 @@ fun GlassOutlinedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = MaterialTheme.shapes.large,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = defaultButtonPadding,
     content: @Composable RowScope.() -> Unit
 ) {
     if (LocalDesign.current == Design.LIQUID) {
@@ -222,11 +234,11 @@ fun GlassOutlinedButton(
         val plainShape = if (shape == MaterialTheme.shapes.large) CircleShape else shape
         OutlinedButton(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
             shape = plainShape,
             contentPadding = contentPadding,
-            content = content
+            content = { CenteredButtonContent(content) }
         )
     }
 }
@@ -240,7 +252,7 @@ fun GlassTonalButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = MaterialTheme.shapes.large,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = defaultButtonPadding,
     content: @Composable RowScope.() -> Unit
 ) {
     if (LocalDesign.current == Design.LIQUID) {
@@ -260,11 +272,11 @@ fun GlassTonalButton(
         val plainShape = if (shape == MaterialTheme.shapes.large) CircleShape else shape
         FilledTonalButton(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
             shape = plainShape,
             contentPadding = contentPadding,
-            content = content
+            content = { CenteredButtonContent(content) }
         )
     }
 }

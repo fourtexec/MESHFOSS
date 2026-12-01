@@ -39,7 +39,6 @@ object CookieRefresh {
         "aupd_current_role" to "2:2"
     )
 
-    private const val CALLBACK_MARK = "/v3/auth/sudir/callback?code="
     private val OAUTH_URL = Regex("https://login\\.mos\\.ru/sps/oauth/ae[^\"'<>\\s]*")
 
     /** Результат: новый токен и обновлённый cookie jar (с возможной ротацией). */
@@ -57,7 +56,8 @@ object CookieRefresh {
         OAUTH_URL.find(html)?.value?.replace("&amp;", "&")
 
     /** Это ли callback school.mos.ru с code — цель шага 2 флоу refresh.sh. */
-    internal fun isCallbackUrl(url: String): Boolean = url.contains(CALLBACK_MARK)
+    internal fun isCallbackUrl(url: String): Boolean = SchoolSignInUrl.host(url) == "school.mos.ru" && url.substringBefore('?').endsWith("/v3/auth/sudir/callback") &&
+        url.substringAfter('?', "").split('&').any { it.startsWith("code=") && it.length > 5 }
 
     /**
      * Проходит OAuth по кукам и возвращает новый aupd_token.
@@ -80,6 +80,7 @@ object CookieRefresh {
             }
 
         // 2. OAuth entry: сервер по доверенным кукам сразу отдаёт code.
+        if (SchoolSignInUrl.host(oauth) != "login.mos.ru") return null
         response = get(oauth, "$SCHOOL/", cookies)
         val callback = response.location?.let { resolve(response.url, it) } ?: return null
         if (!isCallbackUrl(callback)) {

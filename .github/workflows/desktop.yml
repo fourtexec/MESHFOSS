@@ -196,6 +196,9 @@ jobs:
           retention-days: 14
 
   publish:
+    permissions:
+      actions: read
+      contents: write
     name: Publish Desktop Release
     needs: build
     if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
@@ -205,6 +208,24 @@ jobs:
         with:
           path: release-artifacts
           merge-multiple: true
+
+      - name: Wait for the checked Android release before attaching desktop installers
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 100
+        run: |
+          set -eu
+          while true; do
+            result="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f event=push -f per_page=100 \
+              | jq -r --arg tag "$GITHUB_REF_NAME" '.workflow_runs | map(select(.head_branch == $tag)) | sort_by(.run_number, .run_attempt) | last | .conclusion // "pending"')"
+            case "$result" in
+              success) break ;;
+              pending) sleep 30 ;;
+              *) echo "Android release checks ended with $result"; exit 1 ;;
+            esac
+          done
 
       - name: Publish tagged stable release
         if: startsWith(github.ref, 'refs/tags/v')

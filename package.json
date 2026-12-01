@@ -1,7 +1,7 @@
 {
   "name": "meshfoss-desktop",
   "private": true,
-  "version": "2.5.0",
+  "version": "3.1.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

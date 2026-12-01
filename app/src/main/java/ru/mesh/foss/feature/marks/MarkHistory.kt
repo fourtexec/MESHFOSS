@@ -5,7 +5,6 @@ package ru.mesh.foss.feature.marks
 import ru.mesh.foss.core.MeshCore
 import ru.mesh.foss.core.Words
 import ru.mesh.foss.data.model.MarkHistoryEntry
-import ru.mesh.foss.ui.GradeBadge
 import ru.mesh.foss.ui.formatMark
 import ru.mesh.foss.ui.formatWeight
 
@@ -131,7 +130,7 @@ internal fun MarkHistorySection(history: List<MarkHistoryEntry>?, currentValue: 
                         )
                     }
                     if (index == chain.lastIndex) {
-                        GradeBadge(value, value.toDoubleOrNull())
+                        MarksPlaque(value, value.toDoubleOrNull())
                     } else {
                         HistoryGradeBadge(value)
                     }

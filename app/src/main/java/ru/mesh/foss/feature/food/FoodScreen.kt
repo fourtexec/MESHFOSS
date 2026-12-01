@@ -218,57 +218,23 @@ private fun AccountFoodScreen(client: MeshClient, personId: String?) {
                     item {
                         val paidLabel = Words.Paid.text
                         val freeLabel = Words.Subsidised.text
-                        if (LocalDesign.current == Design.LIQUID) {
-                            LiquidSegmentedTabs(
-                                options = listOf("paid" to paidLabel, "free" to freeLabel),
-                                selected = if (freeMeal) "free" else "paid",
-                                onSelect = { freeMeal = it == "free" }
-                            )
-                        } else {
-                            ButtonGroup(
-                                overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                toggleableItem(
-                                    checked = !freeMeal,
-                                    label = paidLabel,
-                                    onCheckedChange = { freeMeal = false },
-                                    weight = 1f
-                                )
-                                toggleableItem(
-                                    checked = freeMeal,
-                                    label = freeLabel,
-                                    onCheckedChange = { freeMeal = true },
-                                    weight = 1f
-                                )
-                            }
-                        }
+                        ConnectedSelector(
+                            options = listOf(false, true),
+                            selected = freeMeal,
+                            onSelect = { freeMeal = it },
+                            label = { if (it) freeLabel else paidLabel },
+                        )
                     }
                     // Приёмы пищи, доступные в выбранном режиме.
                     if (kinds.size > 1) {
                         item {
                             val labels = kinds.associateWith { mealLabel(it) }
-                            if (LocalDesign.current == Design.LIQUID) {
-                                LiquidSegmentedTabs(
-                                    options = kinds.map { it.toString() to (labels[it] ?: "") },
-                                    selected = activeKind.toString(),
-                                    onSelect = { key -> key.toIntOrNull()?.let { selectedKind = it } }
-                                )
-                            } else {
-                                ButtonGroup(
-                                    overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    kinds.forEach { kind ->
-                                        toggleableItem(
-                                            checked = kind == activeKind,
-                                            label = labels[kind] ?: "",
-                                            onCheckedChange = { selectedKind = kind },
-                                            weight = 1f
-                                        )
-                                    }
-                                }
-                            }
+                            ConnectedSelector(
+                                options = kinds,
+                                selected = activeKind ?: kinds.first(),
+                                onSelect = { selectedKind = it },
+                                label = { labels.getValue(it) },
+                            )
                         }
                     }
                     if (complexes.length() == 0 || mealList.isEmpty()) {

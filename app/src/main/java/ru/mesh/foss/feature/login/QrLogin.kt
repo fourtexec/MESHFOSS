@@ -9,7 +9,8 @@ import ru.mesh.foss.R
 import ru.mesh.foss.app.MainActivity
 
 import android.content.Intent
-import android.content.res.Configuration
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,11 +19,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -51,8 +52,7 @@ private const val LOGIN = "https://login.mos.ru"
 private const val SCHOOL = "https://school.mos.ru"
 private const val REDIRECT_URI = "$SCHOOL/v3/auth/sudir/callback"
 private const val CLIENT_ID = "dnevnik.mos.ru"
-private const val SCOPE =
-    "openid profile birthday contacts snils blitz_user_rights blitz_change_password offline_access"
+private const val SCOPE = "openid profile offline_access"
 private const val UA =
     "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
 
@@ -108,6 +108,7 @@ private class QrLoginClient {
         headers: Map<String, String> = emptyMap(),
         form: Map<String, String>? = null
     ): HttpResponse {
+        if (SchoolSignInUrl.host(url) == null) throw QrException(Words.SignInNotConfirmedTryAgain.text)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 30_000
@@ -168,7 +169,7 @@ private class QrLoginClient {
         while (isRedirect(response) && hops < 10) {
             val next = resolve(response.url, response.location!!)
             hops++
-            if (next.startsWith(SCHOOL)) return next
+            if (SchoolSignInUrl.host(next) == "school.mos.ru") return next
             response = request(
                 "GET", next,
                 headers = mapOf(
@@ -194,8 +195,9 @@ private class QrLoginClient {
         )
     )
 
-    private fun postPage(url: String, data: Map<String, String>, referer: String): HttpResponse =
-        request(
+    private fun postPage(url: String, data: Map<String, String>, referer: String): HttpResponse {
+        if (SchoolSignInUrl.host(url) != "login.mos.ru") throw QrException(Words.SignInNotConfirmedTryAgain.text)
+        return request(
             "POST", url, form = data,
             headers = mapOf(
                 "Accept" to HTML_ACCEPT,
@@ -207,6 +209,8 @@ private class QrLoginClient {
                 "Upgrade-Insecure-Requests" to "1"
             )
         )
+
+    }
 
     private fun pull(pageUrl: String): JSONObject? {
         val url = "$LOGIN/sps/login/methods/headless/qrCode/pull?_=${System.currentTimeMillis()}"
@@ -315,60 +319,33 @@ private class QrLoginClient {
         onStatus: (String) -> Unit
     ): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
-        var lastCommand = ""
-        var lastLink = ""
-        var lastRefresh = 0L
-        var failures = 0
-        var unexpected = 0
+        val state = QrPollState()
         while (System.currentTimeMillis() < deadline) {
             val started = System.currentTimeMillis()
             val data = withContext(Dispatchers.IO) { runCatching { pull(pageUrl) }.getOrNull() }
-            if (data == null) {
-                failures++
-                if (failures >= 15 && lastLink.isBlank()) {
-                    throw QrException(Words.MeshDidNotReturnAQrLinkTry.text)
+            val command = data?.optString("command")
+            val link = data?.optString("link").orEmpty()
+            when (state.observe(command, link, System.currentTimeMillis())) {
+                QrAction.SHOW -> {
+                    if (!SchoolSignInUrl.canOpenQr(link)) throw QrException(Words.SignInNotConfirmedTryAgain.text)
+                    onLink(link)
+                    onStatus(Words.OpenTheLinkAndApproveSignInIn.text)
                 }
-            } else {
-                failures = 0
-            }
-            if (data != null) {
-                val command = data.optString("command")
-                val known = command == "showQRCode" || command == "askForConfirm" ||
-                    command == "needComplete" || command == "needRefresh"
-                if (!known) {
-                    unexpected++
-                    if (unexpected >= 5 && lastLink.isBlank()) {
-                        val reason = data.optString("inquire").ifBlank { command.ifBlank { Words.MissingCommand.text } }
-                        throw QrException(Words.QrSignInUnavailableTryAgain(reason))
-                    }
-                } else {
-                    unexpected = 0
+                QrAction.CONFIRM -> onStatus(Words.CodeScannedApproveSignInInMesh.text)
+                QrAction.COMPLETE -> {
+                    onStatus(Words.ApprovedSigningIn.text)
+                    return true
                 }
-                when (command) {
-                    "showQRCode" -> {
-                        val link = data.optString("link")
-                        if (link.isNotBlank() && link != lastLink) {
-                            lastLink = link
-                            onLink(link)
-                            onStatus(Words.OpenTheLinkAndApproveSignInIn.text)
-                        }
-                    }
-                    "askForConfirm" -> if (lastCommand != command) {
-                        onStatus(Words.CodeScannedApproveSignInInMesh.text)
-                    }
-                    "needComplete" -> {
-                        onStatus(Words.ApprovedSigningIn.text)
-                        return true
-                    }
-                    "needRefresh" -> {
-                        if (System.currentTimeMillis() - lastRefresh >= 3_000) {
-                            lastRefresh = System.currentTimeMillis()
-                            onStatus(Words.LinkExpiredRequestingAnother.text)
-                            withContext(Dispatchers.IO) { runCatching { refreshQr(pageUrl) } }
-                        }
-                    }
+                QrAction.REFRESH -> {
+                    onStatus(Words.LinkExpiredRequestingAnother.text)
+                    withContext(Dispatchers.IO) { runCatching { refreshQr(pageUrl) } }
                 }
-                if (command.isNotBlank()) lastCommand = command
+                QrAction.NO_REPLY -> throw QrException(Words.MeshDidNotReturnAQrLinkTry.text)
+                QrAction.UNSUPPORTED -> {
+                    val reason = data?.optString("inquire").orEmpty().ifBlank { command.orEmpty().ifBlank { Words.MissingCommand.text } }
+                    throw QrException(Words.QrSignInUnavailableTryAgain(reason))
+                }
+                QrAction.WAIT -> Unit
             }
             val elapsed = System.currentTimeMillis() - started
             if (elapsed < 1_000) delay(1_000 - elapsed)
@@ -418,7 +395,7 @@ private class QrLoginClient {
             if (response.url.startsWith(SCHOOL)) {
                 throw QrException(Words.NoTokenReceivedFromSchoolMosRu.text)
             }
-            throw QrException(Words.UnexpectedMeshPage(response.url))
+            throw QrException(Words.SignInNotConfirmedTryAgain.text)
         }
         if (hasToken()) return
         throw QrException(Words.CouldNotCompleteQrSignIn.text)
@@ -441,16 +418,20 @@ fun QrLoginPanel(
     val context = LocalContext.current
     var running by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf<String?>(null) }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     LaunchedEffect(link) { onLink(link) }
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var awaitingEmail by remember { mutableStateOf(false) }
     var emailInput by remember { mutableStateOf("") }
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, running) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val protect = running && window != null && window.attributes.flags and flag == 0
+        if (protect) window?.addFlags(flag)
+        onDispose { if (protect) window?.clearFlags(flag) }
+    }
     val emailDeferred = remember { mutableStateOf<CompletableDeferred<String?>?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var autoOpenJob by remember { mutableStateOf<Job?>(null) }
-    var countdown by remember { mutableIntStateOf(0) }
     var restoring by remember { mutableStateOf(false) }
     var restoreHint by remember { mutableStateOf<String?>(null) }
 
@@ -461,19 +442,9 @@ fun QrLoginPanel(
         if (!opened) error = Words.CouldNotOpenLink.text
     }
 
-    fun openLinkNow(value: String) {
-        autoOpenJob?.cancel()
-        autoOpenJob = null
-        countdown = 0
-        launchBrowser(value)
-    }
-
     fun cancel() {
         job?.cancel()
         job = null
-        autoOpenJob?.cancel()
-        autoOpenJob = null
-        countdown = 0
         emailDeferred.value = null
         running = false
         awaitingEmail = false
@@ -487,7 +458,6 @@ fun QrLoginPanel(
         running = true
         error = null
         link = null
-        countdown = 0
         status = Words.PreparingQrSession.text
         awaitingEmail = false
         emailInput = ""
@@ -498,19 +468,7 @@ fun QrLoginPanel(
                     timeoutMs = 300_000,
                     onLink = { value ->
                         link = value
-                        status = Words.SignInInBrowserAndReturn.text
-                        // Даём пользователю прочитать подсказку и сами открываем
-                        // браузер через три секунды.
-                        autoOpenJob?.cancel()
-                        autoOpenJob = scope.launch {
-                            for (seconds in 3 downTo 1) {
-                                countdown = seconds
-                                delay(1_000)
-                            }
-                            countdown = 0
-                            autoOpenJob = null
-                            if (link == value) launchBrowser(value)
-                        }
+                        status = Words.OpenTheLinkAndApproveSignInIn.text
                     },
                     onStatus = { status = it },
                     onEmailCodeRequired = {
@@ -532,9 +490,6 @@ fun QrLoginPanel(
                                 store.authCookies = JSONObject(snapshot).toString()
                             }
                         }
-                        autoOpenJob?.cancel()
-                        autoOpenJob = null
-                        countdown = 0
                         running = false
                         link = null
                         status = ""
@@ -545,10 +500,7 @@ fun QrLoginPanel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: Words.QrSignInFailed.text
-                autoOpenJob?.cancel()
-                autoOpenJob = null
-                countdown = 0
+                error = (e as? QrException)?.message ?: Words.QrSignInFailed.text
                 link = null
                 running = false
                 awaitingEmail = false
@@ -607,12 +559,11 @@ fun QrLoginPanel(
         GlassButton(
             onClick = {
                 val value = link
-                if (value != null) openLinkNow(value) else start()
+                if (value != null) launchBrowser(value) else start()
             },
             enabled = !restoring && !loading && (!running || link != null),
-            shape = if (LocalDesign.current == Design.LIQUID) Liquid.ButtonShape else MaterialTheme.shapes.extraLarge,
-            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 18.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("login-qr-action")
         ) {
             if (restoring || (running && link == null)) {
                 LoadingIndicator(modifier = Modifier.size(22.dp))
@@ -620,10 +571,10 @@ fun QrLoginPanel(
                 Icon(
                     painter = painterResource(R.drawable.ic_qr_code),
                     contentDescription = null,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(22.dp).testTag("login-qr-icon")
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 when {
                     restoring -> Words.RestoringSession.text
@@ -632,48 +583,23 @@ fun QrLoginPanel(
                     link != null -> Words.OpenLink.text
                     else -> Words.BigQrSignInButton.text
                 },
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
             )
         }
 
         link?.let { value ->
             Spacer(Modifier.height(10.dp))
-            if (landscape) {
-                // На горизонтальном экране QR рядом со ссылкой, а не в инструментах.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.weight(1f).clickable { openLinkNow(value) }
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    QrCodeImage(value, size = 104.dp)
-                }
-            } else {
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable { openLinkNow(value) }
-                )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                QrCodeImage(value, size = 200.dp, description = Words.QrLinkCodeHint.text)
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                Words.SignInInBrowserAndReturn.text,
+                status.ifBlank { Words.OpenTheLinkAndApproveSignInIn.text },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (countdown > 0) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    Words.QrBrowserOpensIn(countdown),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+
         }
 
         if (running && link == null && status.isNotBlank()) {
@@ -702,17 +628,17 @@ fun QrLoginPanel(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton(
                     onClick = { emailDeferred.value?.complete(emailInput) },
                     enabled = emailInput.isNotBlank(),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Text(Words.Confirm.text)
                 }
                 GlassOutlinedButton(
                     onClick = { emailDeferred.value?.complete(null) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Text(Words.Cancel.text)
                 }
