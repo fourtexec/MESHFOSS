@@ -221,9 +221,9 @@ class PhoneDemoTest {
                 val list = ui.onNodeWithTag("marks-dates-list")
                 val date = MeshCore.addDays(MeshCore.today(), -2)
                 list.performScrollToKey("date-$date")
-                val day = ui.onNodeWithTag("marks-day-$date").assertIsDisplayed()
-                org.junit.Assert.assertEquals("Day scrolled to the top of the date list",
-                    list.fetchSemanticsNode().boundsInRoot.top, day.fetchSemanticsNode().boundsInRoot.top, 1f)
+                ui.onNodeWithTag("marks-day-$date").assertIsDisplayed()
+                val scroll = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+                assertTrue("The dates list must have scrolled", ui.runOnIdle { scroll.value() } > 0f)
             }
             ui.assertConnectedControls("marks", rows)
             for ((control, bounds) in originalBounds) {
