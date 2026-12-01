@@ -59,6 +59,8 @@ internal enum class Words(
     SoftSkills("Гибкие навыки", "Soft skills", "Személyes készségek", "Habilidades personales", "Compétences relationnelles"),
     SelfAssessment("Самооценка", "Self-assessment", "Önértékelés", "Autoevaluación", "Autoévaluation"),
     DeleteSurvey("Удалить самооценку?", "Delete self-assessment?", "Törli az önértékelést?", "¿Eliminar autoevaluación?", "Supprimer l’autoévaluation ?"),
+    ServicesShort("Сервисы", "Services", "Szolgáltatások", "Servicios", "Services"),
+    ScheduleShort("Уроки", "Classes", "Órák", "Clases", "Cours"),
     SchoolServices("Школьные сервисы", "School services", "Iskolai szolgáltatások", "Servicios escolares", "Services scolaires"),
     EventFeed("Лента событий", "Activity feed", "Eseménylista", "Actividad", "Fil d’activité"),
     Vacations("Каникулы", "School holidays", "Iskolai szünetek", "Vacaciones", "Vacances scolaires"),

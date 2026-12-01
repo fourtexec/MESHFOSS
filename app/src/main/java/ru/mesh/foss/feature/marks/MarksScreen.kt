@@ -303,16 +303,19 @@ fun MarksScreen(
                     prefs.selectedPeriod = selection
                 }, { chosen -> selection = chosen; prefs.selectedPeriod = chosen })
             }
-            if (subjectId == null) MarkModeSelector(mode) {
-                mode = it
-                if (it == "date" || it == "subject") prefs.marksMode = it
-            }
             Spacer(Modifier.height(2.dp))
         }
     }
     val controlsInList = !studentId.isNullOrBlank() && (!loading || refreshing) && error == null && subjectId == null &&
         (mode == "date" || mode == "subject" && subjects.isNotEmpty())
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (subjectId == null) {
+            MarkModeSelector(mode) { chosen ->
+                mode = chosen
+                if (chosen == "date" || chosen == "subject") prefs.marksMode = chosen
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         if (!controlsInList) controls()
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -504,7 +507,7 @@ private fun DateMarksList(
 
     LazyColumn(
         state = listState,
-        modifier = modifier,
+        modifier = modifier.testTag("marks-dates-list"),
         contentPadding = PaddingValues(bottom = LocalLiquidBottomPadding.current)
     ) {
         item(key = "marks-controls") { controls() }

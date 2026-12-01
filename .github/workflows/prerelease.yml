@@ -66,6 +66,12 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Сборка ${VERSION_NAME} (versionCode ${VERSION_CODE})"
 
+      - name: Retrieve screenshots from the offline phone test
+        uses: actions/download-artifact@v4
+        with:
+          name: android-demo-screens
+          path: ${{ runner.temp }}/preview-screens
+
       - name: Подготовить описание пререлиза
         run: |
           set -eu
@@ -76,6 +82,11 @@ jobs:
             echo "APK устанавливается рядом со стабильной версией. Для знакомства с дневником выберите «Предпросмотр без входа»."
             echo
             echo "Номер сборки — $VERSION_CODE."
+            echo
+            MEDIA="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION_NAME"
+            echo "| Дневник | Оценки | Подарки |"
+            echo "| --- | --- | --- |"
+            echo "| ![Дневник]($MEDIA/diary.png) | ![Оценки]($MEDIA/marks.png) | ![Подарки]($MEDIA/gifts.png) |"
           } > "$RUNNER_TEMP/preview-notes.md"
 
       - name: Подготовить release-подпись
@@ -128,7 +139,9 @@ jobs:
           body_path: ${{ runner.temp }}/preview-notes.md
           prerelease: true
           make_latest: false
-          files: mesh-ranker-${{ env.VERSION_NAME }}.apk
+          files: |
+            mesh-ranker-${{ env.VERSION_NAME }}.apk
+            ${{ runner.temp }}/preview-screens/*.png
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

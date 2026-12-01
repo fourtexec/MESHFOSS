@@ -209,11 +209,27 @@ class PhoneDemoTest {
             listOf("marks-mode-points" to Words.ToCorrect.text, "marks-mode-final" to Words.FinalGrades.text)
         )
         ui.assertConnectedControls("marks", rows)
+        val originalBounds = rows.flatten().associate { (tag, _) ->
+            tag to ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        }
         for ((tag, _) in rows.flatten()) {
             val button = ui.onNodeWithTag(tag)
             button.performTouchInput { click(center) }
             button.assertIsSelected()
+            if (tag == "marks-mode-date") {
+                await(hasTestTag("marks-dates-list"))
+                val list = ui.onNodeWithTag("marks-dates-list")
+                val date = MeshCore.addDays(MeshCore.today(), -2)
+                list.performScrollToKey("date-$date")
+                val day = ui.onNodeWithTag("marks-day-$date").assertIsDisplayed()
+                org.junit.Assert.assertEquals("Day scrolled to the top of the date list",
+                    list.fetchSemanticsNode().boundsInRoot.top, day.fetchSemanticsNode().boundsInRoot.top, 1f)
+            }
             ui.assertConnectedControls("marks", rows)
+            for ((control, bounds) in originalBounds) {
+                org.junit.Assert.assertEquals("$control moved after selecting $tag", bounds,
+                    ui.onNodeWithTag(control).fetchSemanticsNode().boundsInRoot)
+            }
         }
     }
 

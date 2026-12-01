@@ -46,7 +46,8 @@ internal fun ComposeContentTestRule.assertConnectedControls(
             }
             val top = origin.top + layout.getLineTop(0)
             val bottom = origin.top + layout.getLineBottom(layout.lineCount - 1)
-            assertTrue("$tag label does not fit vertically", top >= box.top - 1 && bottom <= box.bottom + 1)
+            assertTrue("$tag label does not fit vertically: box=$box, text=$origin, top=$top, bottom=$bottom",
+                top >= box.top - 1 && bottom <= box.bottom + 1)
             assertTrue("$tag label is off centre vertically", abs((top + bottom) / 2 - box.center.y) <= centerTolerance)
             box
         }

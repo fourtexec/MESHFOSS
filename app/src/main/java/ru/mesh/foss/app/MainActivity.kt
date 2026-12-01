@@ -605,7 +605,7 @@ fun MainScaffold(
         "attendance" -> Words.Attendance.text
         "moskvenok" -> Words.Moskvenok.text
         "olympiads" -> Words.Olympiads.text
-        "services" -> Words.SchoolServices.text
+        "services" -> Words.ServicesShort.text
         "portfolio" -> Words.Portfolio.text
         "food" -> Words.MealsAndBalance.text
         "settings" -> Words.Settings.text
@@ -628,7 +628,7 @@ fun MainScaffold(
     // панель всегда содержит не больше четырёх вкладок + «Ещё». Благодаря
     // weight(1f) в таб-барах меньшее число вкладок распределяется поровну.
     val navItems = navLayout.bottom.map { key ->
-        Triple(key, NavTabs.label(key), NavTabs.icon(key))
+        Triple(key, if (key == "schedule" && !sideNav) Words.ScheduleShort.text else NavTabs.label(key), NavTabs.icon(key))
     } + Triple("more", Words.More.text, R.drawable.ic_nav_more)
     val barItems = navItems.map { (key, label, iconRes) ->
         BarNavItem(key, label, painterResource(iconRes))
